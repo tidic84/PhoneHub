@@ -57,18 +57,20 @@ sudo ./install.sh
 
 Sur Arch, mettez le système à jour avant (`pacman -Syu`, comme ci-dessus) : le script installe les paquets
 avec `pacman -S --needed` sans faire de mise à jour partielle. Il installe `android-tools` (adb),
-`android-udev` (règles USB Android, s'il est disponible), `python`, `openssl`, `curl`, `rsync` et `iproute2`.
+`android-udev` (règles USB Android, s'il est disponible), `python`, `openssl`, `curl`, `rsync`, `iproute2` et
+`ffmpeg`.
 Le groupe d'accès USB s'appelle **`adbusers`** sur Arch (il n'y a pas de `plugdev`). Pas besoin du paquet
-`scrcpy` : le script télécharge lui-même la bonne version du serveur scrcpy.
+`scrcpy` : le script télécharge lui-même la bonne version du serveur et du client scrcpy.
 
 ### Ce que fait le script
 
-1. installe `adb`, les règles USB Android et Python ;
+1. installe `adb`, les règles USB Android, Python et `ffmpeg` ;
 2. ajoute votre utilisateur au groupe d'accès USB (`plugdev` sur Debian/Ubuntu, `adbusers` sur Arch) et
    ajoute une règle udev générique qui donne accès à tout téléphone en mode débogage USB, quelle que soit
    la marque ;
 3. copie le programme dans `/opt/phone-farm` avec son environnement Python ;
-4. télécharge `scrcpy-server` v5.0.1 et vérifie son empreinte SHA-256 ;
+4. télécharge `scrcpy-server` v5.0.1 et le client scrcpy v5.0.1 (version statique officielle, pour
+   l'enregistrement vidéo, sur PC x86_64) et vérifie leurs empreintes SHA-256 ;
 5. crée `/etc/phone-farm/config.toml`, un certificat HTTPS auto-signé, vous demande un **mot de passe**
    pour le panneau et génère un **jeton** pour le serveur MCP ;
 6. installe et démarre deux services : `phone-farm` (panneau web) et `phone-farm-mcp` (MCP HTTP, en local).
@@ -258,12 +260,40 @@ Le serveur MCP donne à Claude ces outils :
 | `dump_ui`, `tap_element` | arbre des éléments Android et clic par texte (peu utile dans un moteur de jeu) |
 | `device_state` | appli au premier plan, écran allumé, orientation, batterie, température |
 | `wait` | attendre un chargement |
+| `start_recording`, `stop_recording` | filmer l'écran d'un téléphone pendant que Claude joue (voir plus bas) |
+| `list_recordings`, `get_recording_link`, `delete_recording` | vidéos filmées : liste, lien de téléchargement, suppression |
 | `adb_shell` | commande libre — **désactivée par défaut** (`[mcp] allow_shell = true` pour l'activer) |
 
 Le paramètre `device` accepte le numéro de série ou un bout du nom : `"redmi"`, `"samsung"`, `"honor"`.
 
 Pour installer un APK depuis Claude, déposez-le dans `/opt/phone-farm/apks/` sur le Linux, puis demandez par
 exemple « installe monjeu.apk sur tous les téléphones ».
+
+#### Filmer l'écran
+
+`start_recording(device, name)` lance l'enregistrement et rend la main tout de suite : Claude fait ses gestes,
+puis `stop_recording(device)` arrête proprement, range la vidéo dans `/opt/phone-farm/recordings/` et donne
+sa durée, sa taille et un **lien de téléchargement**. Un enregistrement à la fois par téléphone, mais plusieurs
+téléphones peuvent filmer en même temps. `max_seconds` (300 par défaut) arrête la prise tout seul.
+
+Deux façons de filmer, choisies automatiquement :
+
+| | client scrcpy (par défaut) | screenrecord (intégré à Android) |
+| --- | --- | --- |
+| Durée | sans limite | 180 s par fichier : les prises plus longues sont recollées avec ffmpeg (petit saut possible au raccord) |
+| Son du téléphone | oui, Android 11 et plus (`audio=true`) | non |
+| Sur le téléphone | seulement le petit serveur scrcpy, comme pour le panneau | fichier temporaire dans `/data/local/tmp`, effacé à l'arrêt (jamais dans la galerie) |
+
+Pour le son : sur Android 11 le téléphone doit être **déverrouillé** au lancement, et son haut-parleur se tait
+pendant l'enregistrement. Le son est coupé par défaut. Si le client scrcpy ne démarre pas (sans son demandé),
+la prise bascule toute seule sur screenrecord.
+
+**Le lien de téléchargement** (`https://<machine>.<reseau>.ts.net/recordings/<nom>.mp4?exp=…&sig=…`) n'existe
+qu'avec le serveur MCP HTTP et `[mcp] public_url` renseigné. Il est signé avec une clé dérivée du jeton MCP,
+ne donne accès qu'à ce fichier et expire au bout d'une heure (`[recording] link_minutes`, ou
+`get_recording_link(name, valid_minutes)` jusqu'à 24 h). Le jeton MCP n'y figure pas, mais quiconque a le lien
+peut télécharger la vidéo jusqu'à son expiration : ne le publiez pas. Changer le jeton (`gen-token`) invalide
+tous les liens déjà donnés. Sans lien (stdio, Claude Code via SSH), les fichiers se récupèrent avec `scp`.
 
 ### a) Claude Code sur le Linux lui-même
 
@@ -412,6 +442,8 @@ utiles :
   (liste : `scrcpy -s <serial> --list-encoders` sur un PC avec scrcpy).
 - `[server] allow_shell` : zone `adb shell` du panneau.
 - `[mcp] allow_shell` : outil `adb_shell` pour Claude.
+- `[recording]` : dossier des vidéos, façon de filmer (`auto`, `scrcpy`, `screenrecord`), durée maximale,
+  place libre minimale et validité des liens.
 
 Après une modification : `sudo systemctl restart phone-farm phone-farm-mcp`.
 
@@ -441,6 +473,7 @@ phonefarm/
   devices.py      détection des téléphones, diffusion vidéo vers plusieurs navigateurs
   web.py          serveur web (Starlette/uvicorn), API, WebSockets, connexion
   mcp_server.py   serveur MCP (stdio et Streamable HTTP avec jeton)
+  recording.py    enregistrement vidéo de l'écran (client scrcpy ou screenrecord) et liens signés
   oauth.py        connexion OAuth (connecteur Claude Duet / claude.ai), page de consentement
   static/         page web sans build ni CDN (HTML/CSS/JS, décodage vidéo WebCodecs dans le navigateur)
 scripts/          setup-tailscale.sh : publication du serveur MCP via Tailscale (serve / funnel)

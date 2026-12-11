@@ -7,6 +7,9 @@ set -euo pipefail
 SCRCPY_VERSION="5.0.1"
 SCRCPY_SERVER_URL="https://github.com/Genymobile/scrcpy/releases/download/v${SCRCPY_VERSION}/scrcpy-server-v${SCRCPY_VERSION}"
 SCRCPY_SERVER_SHA256="764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536"
+# Client scrcpy statique officiel (même version) : sert aux outils d'enregistrement vidéo de Claude.
+SCRCPY_CLIENT_URL="https://github.com/Genymobile/scrcpy/releases/download/v${SCRCPY_VERSION}/scrcpy-linux-x86_64-v${SCRCPY_VERSION}.tar.gz"
+SCRCPY_CLIENT_SHA256="9f969d30cc574816077edecda65719c1c70b0aee1df1ba5fa00779ac07b8fd6e"
 
 PREFIX=/opt/phone-farm
 CONF_DIR=/etc/phone-farm
@@ -56,12 +59,12 @@ echo "==> Paquets système"
 if [[ $FAMILY == debian ]]; then
   apt-get update
   apt-get install -y python3 python3-venv python3-pip adb android-sdk-platform-tools-common \
-    openssl curl ca-certificates rsync iproute2
+    openssl curl ca-certificates rsync iproute2 ffmpeg
   USB_GROUP=plugdev
 else
   # Pas de « pacman -Sy » seul (mise à jour partielle déconseillée sur Arch) :
   # le système doit être à jour avant (sudo pacman -Syu).
-  ARCH_PKGS=(python android-tools openssl curl ca-certificates rsync iproute2)
+  ARCH_PKGS=(python android-tools openssl curl ca-certificates rsync iproute2 ffmpeg)
   # Les règles udev Android (groupe adbusers) ; ajoutées seulement si le paquet existe.
   if pacman -Si android-udev >/dev/null 2>&1; then
     ARCH_PKGS+=(android-udev)
@@ -86,10 +89,10 @@ udevadm control --reload-rules || true
 udevadm trigger || true
 
 echo "==> Copie du programme dans $PREFIX"
-mkdir -p "$PREFIX" "$PREFIX/apks" "$PREFIX/bin"
+mkdir -p "$PREFIX" "$PREFIX/apks" "$PREFIX/bin" "$PREFIX/recordings"
 rsync -a --delete --exclude '.venv' --exclude 'apks' --exclude 'bin' --exclude '__pycache__' \
-  --exclude 'scrcpy-server' "$SRC_DIR/" "$PREFIX/"
-chown "$RUN_USER:$RUN_GROUP" "$PREFIX/apks"
+  --exclude 'scrcpy-server' --exclude 'scrcpy-client' --exclude 'recordings' "$SRC_DIR/" "$PREFIX/"
+chown "$RUN_USER:$RUN_GROUP" "$PREFIX/apks" "$PREFIX/recordings"
 
 echo "==> Environnement Python"
 python3 -m venv "$PREFIX/.venv"
@@ -104,6 +107,22 @@ if ! echo "$SCRCPY_SERVER_SHA256  $PREFIX/scrcpy-server" | sha256sum --check --s
   curl -fL "$SCRCPY_SERVER_URL" -o "$PREFIX/scrcpy-server.tmp"
   echo "$SCRCPY_SERVER_SHA256  $PREFIX/scrcpy-server.tmp" | sha256sum --check
   mv "$PREFIX/scrcpy-server.tmp" "$PREFIX/scrcpy-server"
+fi
+
+echo "==> Client scrcpy v$SCRCPY_VERSION (enregistrement vidéo)"
+if [[ "$(uname -m)" == "x86_64" ]]; then
+  if [[ "$(cat "$PREFIX/scrcpy-client/VERSION" 2>/dev/null)" != "$SCRCPY_VERSION" ]]; then
+    curl -fL "$SCRCPY_CLIENT_URL" -o "$PREFIX/scrcpy-client.tar.gz.tmp"
+    echo "$SCRCPY_CLIENT_SHA256  $PREFIX/scrcpy-client.tar.gz.tmp" | sha256sum --check
+    rm -rf "$PREFIX/scrcpy-client"
+    mkdir -p "$PREFIX/scrcpy-client"
+    tar -xzf "$PREFIX/scrcpy-client.tar.gz.tmp" -C "$PREFIX/scrcpy-client" --strip-components=1
+    rm -f "$PREFIX/scrcpy-client.tar.gz.tmp"
+    echo "$SCRCPY_VERSION" > "$PREFIX/scrcpy-client/VERSION"
+  fi
+else
+  echo "    Pas de version statique pour $(uname -m) : l'enregistrement utilisera screenrecord (vidéo seule)."
+  echo "    Pour le son, installez scrcpy $SCRCPY_VERSION et indiquez-le dans [recording] scrcpy_path."
 fi
 
 echo "==> Configuration dans $CONF_DIR"

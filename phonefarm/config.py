@@ -66,11 +66,27 @@ class McpConfig:
 
 
 @dataclass
+class RecordingConfig:
+    # Dossier des vidéos filmées par Claude (outils start_recording / stop_recording).
+    dir: str = "/opt/phone-farm/recordings"
+    # auto = client scrcpy s'il est installé, sinon screenrecord (intégré à Android, vidéo seule).
+    backend: str = "auto"
+    # Client scrcpy statique installé par install.sh (même version que scrcpy-server).
+    scrcpy_path: str = "/opt/phone-farm/scrcpy-client/scrcpy"
+    ffmpeg_path: str = "ffmpeg"
+    ffprobe_path: str = "ffprobe"
+    max_seconds: int = 1800     # durée maximale d'une prise
+    min_free_mb: int = 500      # refuse de filmer s'il reste moins de place
+    link_minutes: int = 60      # validité par défaut d'un lien de téléchargement
+
+
+@dataclass
 class Config:
     server: ServerConfig = field(default_factory=ServerConfig)
     adb: AdbConfig = field(default_factory=AdbConfig)
     video: VideoConfig = field(default_factory=VideoConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
+    recording: RecordingConfig = field(default_factory=RecordingConfig)
     path: str = ""
 
 
@@ -89,7 +105,7 @@ def load_config(path: str | None = None) -> Config:
         if p.is_file():
             with open(p, "rb") as fh:
                 data = tomllib.load(fh)
-            for section in ("server", "adb", "video", "mcp"):
+            for section in ("server", "adb", "video", "mcp", "recording"):
                 if section in data:
                     _apply(getattr(cfg, section), data[section])
             cfg.path = str(p)
