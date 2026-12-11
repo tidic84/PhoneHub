@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phone Farm</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">📱 Phone Farm <span id="count" class="muted"></span></div>
+    <div class="group">
+      <label class="toggle" title="Chaque geste fait sur un téléphone est rejoué sur tous les téléphones cochés">
+        <input type="checkbox" id="sync"> Synchro des gestes
+      </label>
+      <button id="selectAll">Tout cocher</button>
+    </div>
+    <div class="group">
+      <input id="pkg" list="pkgList" placeholder="com.studio.monjeu" size="24">
+      <datalist id="pkgList"></datalist>
+      <button id="launch" title="Lancer l'appli sur les téléphones cochés (ou tous)">▶ Lancer</button>
+      <button id="stop" title="Forcer l'arrêt">■ Arrêter</button>
+      <button id="clear" title="Effacer les données de l'appli (pm clear)">🧹 Données</button>
+    </div>
+    <div class="group">
+      <label class="filebtn">📦 Installer un APK<input type="file" id="apk" accept=".apk" hidden></label>
+    </div>
+    <div class="group">
+      <input id="addr" placeholder="192.168.1.50:5555" size="16">
+      <button id="connect" title="adb connect (ADB Wi-Fi)">Connecter</button>
+    </div>
+    <form method="post" action="/logout"><button type="submit">Déconnexion</button></form>
+  </header>
+
+  <div id="notice" class="notice" hidden></div>
+  <main id="grid" class="grid"></main>
+  <p id="empty" class="empty" hidden>Aucun téléphone détecté. Branchez un téléphone en USB avec le débogage USB activé,
+    puis acceptez l'autorisation sur son écran.</p>
+
+  <template id="tileTpl">
+    <section class="tile">
+      <div class="tile-head">
+        <label><input type="checkbox" class="sel"> <b class="model"></b></label>
+        <span class="meta muted"></span>
+      </div>
+      <div class="screen">
+        <canvas tabindex="0"></canvas>
+        <div class="overlay">Connexion…</div>
+      </div>
+      <div class="tools">
+        <button data-btn="back" title="Retour (clic droit)">◁</button>
+        <button data-btn="home" title="Accueil (clic molette)">○</button>
+        <button data-btn="recents" title="Applis récentes">▢</button>
+        <button data-btn="power" title="Marche/arrêt écran">⏻</button>
+        <button data-btn="volume_down" title="Volume -">🔉</button>
+        <button data-btn="volume_up" title="Volume +">🔊</button>
+        <button data-btn="rotate" title="Tourner">⟳</button>
+        <button data-act="shot" title="Capture d'écran (PNG)">📷</button>
+        <button data-act="rec" title="Enregistrer la vidéo (WebM)">⏺</button>
+        <button data-act="logs" title="Logs (logcat)">📜</button>
+        <button data-act="text" title="Envoyer du texte">⌨</button>
+        <button data-act="shell" title="Commande adb shell" class="shell-btn">$</button>
+        <button data-act="wifi" title="Passer ce téléphone en ADB Wi-Fi">📶</button>
+        <button data-act="big" title="Agrandir">⛶</button>
+      </div>
+    </section>
+  </template>
+
+  <dialog id="logDlg" class="wide">
+    <div class="dlg-head">
+      <b id="logTitle">Logs</b>
+      <input id="logPkg" placeholder="paquet (vide = tout)" size="22">
+      <select id="logLevel">
+        <option value="V">Tout</option><option value="D">Debug+</option><option value="I">Info+</option>
+        <option value="W">Avertissements+</option><option value="E">Erreurs</option>
+      </select>
+      <button id="logReload">Appliquer</button>
+      <input id="logFilter" placeholder="filtrer le texte" size="16">
+      <button id="logClear" title="Vider le tampon du téléphone (logcat -c)">Vider</button>
+      <button id="logSave">Télécharger</button>
+      <button id="logClose">Fermer</button>
+    </div>
+    <pre id="logOut"></pre>
+  </dialog>
+
+  <dialog id="shellDlg" class="wide">
+    <div class="dlg-head">
+      <b id="shellTitle">adb shell</b>
+      <input id="shellCmd" placeholder="dumpsys battery" size="50">
+      <button id="shellRun" class="primary">Exécuter</button>
+      <button id="shellClose">Fermer</button>
+    </div>
+    <pre id="shellOut"></pre>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

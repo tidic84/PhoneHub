@@ -1,0 +1,47 @@
+# Configuration de Phone Farm. Copiée par install.sh dans /etc/phone-farm/config.toml
+
+[server]
+# Panneau web. 0.0.0.0 = accessible depuis le réseau local (protégé par mot de passe).
+host = "0.0.0.0"
+port = 8443
+# Certificat HTTPS (créé par install.sh). Le navigateur exige HTTPS pour décoder la vidéo,
+# sauf si vous ouvrez le panneau sur la machine elle-même via http://localhost.
+tls_cert = "/etc/phone-farm/tls/cert.pem"
+tls_key = "/etc/phone-farm/tls/key.pem"
+# Rempli par : /opt/phone-farm/.venv/bin/python -m phonefarm set-password
+password_hash = ""
+secret_key = ""
+session_hours = 72
+# Zone "adb shell" dans le panneau web
+allow_shell = true
+
+[adb]
+adb_path = "adb"
+scrcpy_server = "/opt/phone-farm/scrcpy-server"
+scrcpy_version = "5.0.1"
+poll_seconds = 2.0
+
+[video]
+# Plus grand côté de la vidéo en pixels (0 = résolution native, plus lourd)
+max_size = 1024
+bit_rate = 4000000
+max_fps = 30
+# Garde l'écran allumé tant que le téléphone est branché et regardé
+stay_awake = true
+# Arrête le flux d'un téléphone quand plus personne ne le regarde depuis N secondes
+idle_stop_seconds = 30
+# Encodeur vidéo à forcer en cas de souci sur un modèle (liste : scrcpy --list-encoders)
+video_encoder = ""
+
+[mcp]
+# Serveur MCP en mode HTTP (pour Claude via un connecteur distant).
+# 127.0.0.1 = seulement en local / via un tunnel (Tailscale, Cloudflare). Recommandé.
+host = "127.0.0.1"
+port = 8765
+# Rempli par : /opt/phone-farm/.venv/bin/python -m phonefarm gen-token
+token = ""
+# Outil adb_shell pour Claude (commande libre sur le téléphone). Désactivé par défaut.
+allow_shell = false
+screenshot_max_side = 1280
+# Dossier où déposer les APK que Claude peut installer avec install_apk(path=...)
+apk_dir = "/opt/phone-farm/apks"

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+# Configuration locale (mot de passe, jeton, clé de session)
+config.toml
+!config.example.toml
+# Certificats, serveur scrcpy téléchargé et APK de test
+*.pem
+*.key
+*.apk
+scrcpy-server

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phone Farm · Connexion</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login">
+  <form method="post" action="/login" class="login-box">
+    <h1>📱 Phone Farm</h1>
+    <label for="password">Mot de passe</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+    <button type="submit" class="primary">Se connecter</button>
+    <p id="err" class="error" hidden>Mot de passe incorrect.</p>
+  </form>
+  <script>
+    if (location.search.includes("erreur")) document.getElementById("err").hidden = false;
+  </script>
+</body>
+</html>

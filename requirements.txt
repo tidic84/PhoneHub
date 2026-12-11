@@ -1,0 +1,5 @@
+mcp>=2.3,<3
+starlette>=0.40
+uvicorn[standard]>=0.30
+pillow>=10
+tomli>=2; python_version < "3.11"

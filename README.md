@@ -1,0 +1,345 @@
+# Phone Farm
+
+Piloter plusieurs téléphones Android (Redmi, Samsung, Honor…) branchés sur un PC Linux, depuis
+n'importe quel autre ordinateur, comme s'ils étaient branchés en câble. Pensé pour tester des jeux.
+
+Ce que vous obtenez :
+
+- **Un panneau web** : tous les téléphones côte à côte, en vidéo fluide (≈30 images/s), contrôlables à la
+  souris, au clavier et au tactile. Installation d'APK sur un ou tous les téléphones, lancement/arrêt
+  du jeu, logs (logcat) en direct, captures d'écran, enregistrement vidéo, ADB Wi-Fi, commande `adb shell`.
+  Mode **« Synchro des gestes »** : ce que vous faites sur un téléphone est rejoué sur tous ceux cochés.
+- **ADB « comme en câblé » depuis un autre PC** : `adb`, `scrcpy`, Android Studio ou Unity voient les
+  téléphones du Linux comme des téléphones locaux (via un tunnel SSH).
+- **Un serveur MCP** : Claude (Claude Code sur un autre PC, ou Claude Duet via un connecteur
+  personnalisé) peut regarder l'écran, toucher, glisser, taper, lancer le jeu, lire les logs, etc.,
+  directement sur les vrais téléphones.
+
+La partie vidéo et contrôle utilise le petit serveur de [scrcpy](https://github.com/Genymobile/scrcpy)
+(Genymobile, licence Apache 2.0), version **5.0.1**, téléchargé et vérifié (SHA-256) à l'installation.
+Rien n'est installé sur les téléphones : le serveur scrcpy est copié dans `/data/local/tmp` pendant la
+session et supprimé ensuite.
+
+---
+
+## 1. Matériel conseillé
+
+- Un PC Linux **Debian 12+ ou Ubuntu 22.04+** (un mini-PC ou un vieux portable suffit).
+- **Un hub USB alimenté** (avec sa propre prise secteur) si vous branchez 3–4 téléphones : les ports du PC
+  seuls ne fournissent souvent pas assez de courant, et les téléphones se déconnectent.
+- **Des câbles « données »**, pas des câbles de charge seule. Si un téléphone n'apparaît pas, changez de câble
+  en premier.
+- Idéalement des téléphones dédiés aux tests (sans vos comptes personnels).
+
+## 2. Installation sur le Linux
+
+```bash
+# Copiez le dossier phone-farm sur le Linux (clé USB, scp, git…), puis :
+cd phone-farm
+sudo ./install.sh
+```
+
+Le script :
+
+1. installe `adb`, les règles USB Android (`android-sdk-platform-tools-common`), Python ;
+2. ajoute votre utilisateur au groupe `plugdev` (accès USB aux téléphones) ;
+3. copie le programme dans `/opt/phone-farm` avec son environnement Python ;
+4. télécharge `scrcpy-server` v5.0.1 et vérifie son empreinte SHA-256 ;
+5. crée `/etc/phone-farm/config.toml`, un certificat HTTPS auto-signé, vous demande un **mot de passe**
+   pour le panneau et génère un **jeton** pour le serveur MCP ;
+6. installe et démarre deux services : `phone-farm` (panneau web) et `phone-farm-mcp` (MCP HTTP, en local).
+
+**Ensuite, déconnectez-vous de votre session Linux puis reconnectez-vous** (ou redémarrez) pour que le
+groupe `plugdev` soit pris en compte, et rebranchez les téléphones.
+
+Vérifier que tout va bien :
+
+```bash
+/opt/phone-farm/.venv/bin/python -m phonefarm -c /etc/phone-farm/config.toml doctor
+```
+
+Commandes utiles :
+
+```bash
+sudo systemctl status phone-farm          # état du panneau
+journalctl -u phone-farm -f               # journaux en direct
+sudo systemctl restart phone-farm phone-farm-mcp
+sudo /opt/phone-farm/.venv/bin/python -m phonefarm -c /etc/phone-farm/config.toml set-password
+```
+
+## 3. Préparer chaque téléphone
+
+Sur tous les téléphones :
+
+1. Activez les **Options pour les développeurs** : touchez 7 fois le **numéro de build** (voir chaque marque).
+2. Dans les Options pour les développeurs, activez **Débogage USB**.
+3. Conseillé : activez **Rester activé** (l'écran ne s'éteint pas en charge) et désactivez le verrouillage
+   de l'écran sur les téléphones de test.
+4. Branchez le téléphone, déverrouillez-le et acceptez **« Autoriser le débogage USB »** en cochant
+   **« Toujours autoriser sur cet ordinateur »**.
+
+### Xiaomi / Redmi / POCO (HyperOS ou MIUI)
+
+- Paramètres › À propos du téléphone › touchez 7× **Version d'HyperOS** (ou **Version de MIUI**).
+- Paramètres › Paramètres supplémentaires › Options pour les développeurs :
+  - **Débogage USB** : activé ;
+  - **Débogage USB (paramètres de sécurité)** : **obligatoire**, sinon la vidéo s'affiche mais **les clics et
+    le clavier ne marchent pas** ;
+  - **Installer via USB** : activé, sinon `adb install` est refusé.
+- Ces deux dernières options demandent souvent d'être connecté à un compte Xiaomi, parfois avec une carte SIM
+  insérée. Si l'option refuse de s'activer, essayez avec les données mobiles activées.
+- Si une fenêtre de confirmation apparaît à chaque installation d'APK, il faut l'accepter sur le téléphone
+  (une fois par installation).
+
+### Samsung (One UI)
+
+- Paramètres › À propos du téléphone › Informations sur le logiciel › touchez 7× **Numéro de version**.
+- Paramètres › Options de développement › **Débogage USB**.
+- One UI 6 et plus : désactivez le **Blocage automatique** (Paramètres › Sécurité et confidentialité ›
+  Blocage automatique). Quand il est activé, il bloque les commandes envoyées par câble USB.
+- L'autorisation de débogage peut être redemandée après une mise à jour : il suffit de la réaccepter.
+
+### Honor (MagicOS)
+
+- Paramètres › À propos du téléphone › touchez 7× **Numéro de build**.
+- Paramètres › Système et mises à jour › Options pour les développeurs › **Débogage USB**, et si elle existe
+  l'option **« Autoriser le débogage ADB en mode charge uniquement »**.
+- Au branchement, choisissez le mode USB **Transfert de fichiers** si le téléphone le demande. Ignorez la
+  proposition d'installer HiSuite.
+- Certains modèles demandent de confirmer sur l'écran chaque installation d'APK par ADB.
+
+### Après le branchement
+
+Le panneau affiche l'état de chaque téléphone :
+
+| État affiché | Que faire |
+| --- | --- |
+| vidéo visible | tout est bon |
+| En attente d'autorisation | déverrouiller le téléphone et accepter « Autoriser le débogage USB » |
+| Accès USB refusé par Linux | se reconnecter à la session Linux (groupe `plugdev`), rebrancher |
+| Hors ligne | débrancher/rebrancher, changer de câble ou de port |
+
+## 4. Le panneau web
+
+Ouvrez **`https://<ip-du-linux>:8443`** depuis n'importe quel PC du réseau local (Chrome, Edge ou Firefox
+récent). Le navigateur prévient que le certificat est auto-signé : c'est normal, acceptez (« Paramètres
+avancés › Continuer »). Le HTTPS est nécessaire : le navigateur refuse de décoder la vidéo sur une page en
+`http://`, sauf sur `http://localhost`.
+
+Sur chaque vignette :
+
+| Action | Comment |
+| --- | --- |
+| Toucher / glisser | clic gauche / glisser avec la souris (ou le doigt sur une tablette, multi-touch compris) |
+| Retour | clic droit, ou ◁ |
+| Accueil | clic sur la molette, ou ○ |
+| Défilement | molette |
+| Clavier | cliquez d'abord sur l'écran du téléphone (cadre bleu) puis tapez ; Ctrl+V colle votre presse-papiers |
+| Texte long | ⌨ ouvre une zone de saisie |
+| Capture / vidéo | 📷 télécharge une capture PNG ; ⏺ enregistre la vidéo (WebM) jusqu'au second clic |
+| Logs | 📜 logcat en direct, filtrable par appli, niveau et texte, téléchargeable |
+| ADB Wi-Fi | 📶 passe le téléphone en ADB Wi-Fi ; vous pouvez ensuite le débrancher |
+| Agrandir | ⛶ |
+
+En haut : cochez des téléphones (ou aucun = tous), puis **Installer un APK**, **Lancer**, **Arrêter** ou
+**Effacer les données** de l'appli (nom du paquet, par exemple `com.studio.monjeu`, proposé automatiquement).
+**Synchro des gestes** rejoue chaque toucher, touche et bouton sur tous les téléphones cochés. Les positions
+sont proportionnelles à l'écran : sur des téléphones de formats différents, le geste tombe au même endroit
+relatif, ce qui marche bien pour les menus de jeu centrés mais peut décaler les éléments collés aux bords.
+
+Le clavier envoie les lettres, chiffres et espace comme de vraies touches Android (pratique pour les jeux qui
+lisent le clavier), en respectant la disposition AZERTY ; les autres caractères (accents, ponctuation) sont
+envoyés comme du texte.
+
+## 5. ADB « comme en câblé » depuis un autre PC
+
+L'idée : votre PC parle au serveur `adb` du Linux à travers un tunnel SSH chiffré. Tous les outils (adb,
+scrcpy, Android Studio, Unity, Godot…) voient alors les téléphones du Linux comme s'ils étaient branchés sur
+votre PC. Il faut un accès SSH au Linux (`sudo apt install openssh-server` sur le Linux).
+
+Sur votre PC (Linux, macOS ou Windows avec OpenSSH), arrêtez d'abord votre `adb` local, puis ouvrez le
+tunnel et laissez ce terminal ouvert :
+
+```bash
+adb kill-server
+ssh -N -L 5037:localhost:5037 -L 27183:localhost:27183 utilisateur@ip-du-linux
+```
+
+Dans un autre terminal :
+
+```bash
+adb devices                          # liste les téléphones du Linux
+adb -s <serial> install monjeu.apk
+adb -s <serial> logcat
+scrcpy -s <serial> --force-adb-forward   # fenêtre scrcpy native, très réactive
+```
+
+Android Studio et Unity utilisent aussi le port 5037 : avec le tunnel ouvert (et sans `adb` local démarré),
+**Build and Run** installe et lance directement le jeu sur les téléphones du Linux.
+
+Remarques :
+
+- Les versions d'`adb` du PC et du Linux doivent être assez proches. En cas d'erreur
+  « adb server version doesn't match », utilisez une version d'adb similaire des deux côtés.
+- scrcpy doit être en version 5.x sur votre PC pour `--force-adb-forward` comme ci-dessus (voir la doc
+  « Tunnels » de scrcpy).
+- N'exposez jamais le port 5037 sur le réseau (`adb -a`) : il n'est ni chiffré ni protégé.
+
+## 6. Accès depuis l'extérieur de la maison
+
+**N'ouvrez aucun port sur votre box internet.** Utilisez un VPN maillé comme
+[Tailscale](https://tailscale.com) (gratuit pour un usage perso) :
+
+```bash
+# Sur le Linux et sur chaque PC :
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+```
+
+Ensuite, depuis n'importe où, utilisez l'adresse Tailscale du Linux (`tailscale ip -4`, du type
+`100.x.y.z`) : `https://100.x.y.z:8443` pour le panneau et `ssh utilisateur@100.x.y.z` pour le tunnel ADB.
+
+## 7. Claude pilote les téléphones (serveur MCP)
+
+Le serveur MCP donne à Claude ces outils :
+
+| Outil | Rôle |
+| --- | --- |
+| `list_devices` | liste les téléphones (marque, modèle, Android, écran, état) |
+| `screenshot`, `screenshot_all` | capture d'écran d'un téléphone, ou de tous pour comparer |
+| `tap`, `double_tap`, `long_press`, `swipe` | gestes, en pixels de la dernière capture |
+| `type_text`, `press_key` | texte (ASCII) et touches (retour, accueil, entrée, volume…) |
+| `list_apps`, `launch_app`, `stop_app`, `clear_app_data` | gestion des applis |
+| `install_apk` | installe un APK du dossier `/opt/phone-farm/apks` ou depuis une URL https |
+| `get_logcat`, `clear_logcat` | logs, filtrables (ex. `grep="FATAL|ANR"` pour les plantages) |
+| `dump_ui`, `tap_element` | arbre des éléments Android et clic par texte (peu utile dans un moteur de jeu) |
+| `device_state` | appli au premier plan, écran allumé, orientation, batterie, température |
+| `wait` | attendre un chargement |
+| `adb_shell` | commande libre — **désactivée par défaut** (`[mcp] allow_shell = true` pour l'activer) |
+
+Le paramètre `device` accepte le numéro de série ou un bout du nom : `"redmi"`, `"samsung"`, `"honor"`.
+
+Pour installer un APK depuis Claude, déposez-le dans `/opt/phone-farm/apks/` sur le Linux, puis demandez par
+exemple « installe monjeu.apk sur tous les téléphones ».
+
+### a) Claude Code sur le Linux lui-même
+
+```bash
+claude mcp add phone-farm -- /opt/phone-farm/.venv/bin/python -m phonefarm -c /etc/phone-farm/config.toml mcp
+```
+
+### b) Claude Code sur un autre PC (recommandé : via SSH)
+
+Avec une connexion SSH par clé (sans mot de passe à taper) vers le Linux :
+
+```bash
+claude mcp add phone-farm -- ssh utilisateur@ip-du-linux /opt/phone-farm/.venv/bin/python -m phonefarm -c /etc/phone-farm/config.toml mcp
+```
+
+Pas de port à ouvrir, tout passe par SSH (et marche aussi via Tailscale).
+
+### c) Claude Duet ou claude.ai (connecteur personnalisé)
+
+Un connecteur personnalisé est appelé **depuis les serveurs d'Anthropic**, pas depuis votre PC : il lui faut
+une **adresse HTTPS publique**. Le service `phone-farm-mcp` écoute seulement en local (`127.0.0.1:8765`) ;
+on le publie avec un tunnel :
+
+- **Tailscale Funnel** (adresse fixe du type `https://linux.votre-reseau.ts.net`) :
+  ```bash
+  sudo tailscale funnel --bg 8765
+  ```
+- ou **Cloudflare Tunnel** : `cloudflared tunnel --url http://127.0.0.1:8765` donne une adresse
+  `https://….trycloudflare.com` (qui change à chaque lancement ; un tunnel nommé Cloudflare donne une
+  adresse fixe).
+
+Récupérez le jeton : `sudo grep '^token' /etc/phone-farm/config.toml`.
+
+Dans Claude Duet / claude.ai, ajoutez un **connecteur personnalisé** (réglages des connecteurs › Ajouter un
+connecteur personnalisé) avec l'adresse :
+
+```
+https://<votre-adresse-publique>/t/<JETON>/mcp
+```
+
+Claude Code peut aussi utiliser cette adresse publique avec un en-tête au lieu du jeton dans l'URL :
+
+```bash
+claude mcp add --transport http phone-farm https://<votre-adresse-publique>/mcp --header "Authorization: Bearer <JETON>"
+```
+
+**Sécurité, à lire :**
+
+- Toute personne qui connaît cette adresse peut piloter les téléphones. Ne la partagez pas. Pour changer le
+  jeton : `sudo /opt/phone-farm/.venv/bin/python -m phonefarm -c /etc/phone-farm/config.toml gen-token`
+  puis `sudo systemctl restart phone-farm-mcp`, et mettez à jour le connecteur.
+- Gardez `adb_shell` désactivé tant que vous n'en avez pas besoin.
+- Utilisez des téléphones de test sans vos comptes personnels : Claude voit tout ce qui s'affiche.
+- Coupez le tunnel quand vous ne vous en servez pas : `sudo tailscale funnel --bg 8765 off`
+  (ou arrêtez `cloudflared`).
+- Seul le serveur MCP est publié ; le panneau web reste accessible uniquement en local ou via Tailscale.
+
+### Exemples de demandes à Claude
+
+- « Lance com.studio.monjeu sur le Redmi, joue le tutoriel et dis-moi si quelque chose bloque. »
+- « Fais une capture des trois téléphones sur l'écran titre et compare l'affichage. »
+- « Installe la nouvelle version, lance-la sur le Samsung et regarde dans les logs s'il y a un plantage. »
+
+Les jeux Unity/Unreal/Godot dessinent tout dans une seule surface : Claude s'appuie alors sur les captures
+d'écran plutôt que sur `dump_ui`.
+
+## 8. Configuration
+
+Tout est dans `/etc/phone-farm/config.toml` (modèle commenté : `config.example.toml`). Les réglages les plus
+utiles :
+
+- `[video] max_size` (1024 par défaut) : baissez à 720 si le réseau est lent ou si un téléphone affiche
+  un écran noir ; `0` = résolution native.
+- `[video] bit_rate`, `max_fps` : qualité et fluidité de la vidéo.
+- `[video] video_encoder` : forcer un encodeur si un modèle pose problème
+  (liste : `scrcpy -s <serial> --list-encoders` sur un PC avec scrcpy).
+- `[server] allow_shell` : zone `adb shell` du panneau.
+- `[mcp] allow_shell` : outil `adb_shell` pour Claude.
+
+Après une modification : `sudo systemctl restart phone-farm phone-farm-mcp`.
+
+## 9. Dépannage
+
+- **« no permissions » / Accès USB refusé** : vérifiez `groups` (doit contenir `plugdev`), reconnectez-vous,
+  rebranchez. Si un `adb` a été lancé un jour avec `sudo`, faites `sudo adb kill-server` puis
+  `sudo systemctl restart phone-farm`.
+- **La vidéo s'affiche mais les clics ne font rien (Xiaomi)** : « Débogage USB (paramètres de sécurité) ».
+- **Écran noir** dans le panneau : baissez `max_size` à 720, ou essayez un autre `video_encoder`. Certaines
+  applis (banque, vidéo protégée) sont volontairement noires en capture.
+- **« Ce navigateur ne peut pas décoder la vidéo »** : ouvrez le panneau en `https://`.
+- **Les téléphones se déconnectent** : hub USB alimenté, autres câbles, désactiver la mise en veille USB du
+  Linux.
+- **Le jeu détecte le mode développeur** : certains jeux avec anti-triche refusent de tourner quand le
+  débogage USB est actif ; ce n'est pas contournable côté Phone Farm.
+- **Logs détaillés** : `journalctl -u phone-farm -f`, ou lancer à la main avec `-v` :
+  `/opt/phone-farm/.venv/bin/python -m phonefarm -v -c /etc/phone-farm/config.toml serve`.
+
+## 10. Pour les développeurs
+
+```
+phonefarm/
+  adb.py          appels adb (liste, infos, captures, installs…)
+  scrcpy.py       client du serveur scrcpy v5.0.1 (vidéo H.264 + contrôle)
+  control.py      encodage binaire des gestes/touches (vérifié contre les tests de scrcpy)
+  devices.py      détection des téléphones, diffusion vidéo vers plusieurs navigateurs
+  web.py          serveur web (Starlette/uvicorn), API, WebSockets, connexion
+  mcp_server.py   serveur MCP (stdio et Streamable HTTP avec jeton)
+  static/         page web (décodage vidéo WebCodecs dans le navigateur)
+tests/            tests avec un faux adb et un faux téléphone qui envoie une vraie vidéo H.264
+```
+
+Lancer les tests (ffmpeg requis) :
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest pytest-asyncio httpx
+.venv/bin/python -m pytest -q
+```
+
+Le protocole scrcpy change entre versions : `scrcpy_version` dans la config doit correspondre exactement au
+fichier `scrcpy-server` installé. Pour changer de version, mettez à jour l'URL et l'empreinte SHA-256 dans
+`install.sh` (elles figurent dans `install_release.sh` du dépôt scrcpy) et vérifiez le format du flux dans
+`doc/develop.md`.
