@@ -24,7 +24,8 @@ session et supprimé ensuite.
 
 ## 1. Matériel conseillé
 
-- Un PC Linux **Debian 12+ ou Ubuntu 22.04+** (un mini-PC ou un vieux portable suffit).
+- Un PC Linux **Debian 12+, Ubuntu 22.04+ ou Arch Linux** (Manjaro, EndeavourOS et autres dérivées d'Arch
+  marchent aussi). Un mini-PC ou un vieux portable suffit.
 - **Un hub USB alimenté** (avec sa propre prise secteur) si vous branchez 3–4 téléphones : les ports du PC
   seuls ne fournissent souvent pas assez de courant, et les téléphones se déconnectent.
 - **Des câbles « données »**, pas des câbles de charge seule. Si un téléphone n'apparaît pas, changez de câble
@@ -33,6 +34,10 @@ session et supprimé ensuite.
 
 ## 2. Installation sur le Linux
 
+Le même script `install.sh` reconnaît tout seul la distribution (fichier `/etc/os-release`).
+
+### Debian / Ubuntu
+
 ```bash
 sudo apt install -y git
 git clone https://github.com/tidic84/PhoneHub.git
@@ -40,10 +45,27 @@ cd PhoneHub
 sudo ./install.sh
 ```
 
-Le script :
+### Arch Linux (et dérivées)
 
-1. installe `adb`, les règles USB Android (`android-sdk-platform-tools-common`), Python ;
-2. ajoute votre utilisateur au groupe `plugdev` (accès USB aux téléphones) ;
+```bash
+sudo pacman -Syu --needed git
+git clone https://github.com/tidic84/PhoneHub.git
+cd PhoneHub
+sudo ./install.sh
+```
+
+Sur Arch, mettez le système à jour avant (`pacman -Syu`, comme ci-dessus) : le script installe les paquets
+avec `pacman -S --needed` sans faire de mise à jour partielle. Il installe `android-tools` (adb),
+`android-udev` (règles USB Android, s'il est disponible), `python`, `openssl`, `curl`, `rsync` et `iproute2`.
+Le groupe d'accès USB s'appelle **`adbusers`** sur Arch (il n'y a pas de `plugdev`). Pas besoin du paquet
+`scrcpy` : le script télécharge lui-même la bonne version du serveur scrcpy.
+
+### Ce que fait le script
+
+1. installe `adb`, les règles USB Android et Python ;
+2. ajoute votre utilisateur au groupe d'accès USB (`plugdev` sur Debian/Ubuntu, `adbusers` sur Arch) et
+   ajoute une règle udev générique qui donne accès à tout téléphone en mode débogage USB, quelle que soit
+   la marque ;
 3. copie le programme dans `/opt/phone-farm` avec son environnement Python ;
 4. télécharge `scrcpy-server` v5.0.1 et vérifie son empreinte SHA-256 ;
 5. crée `/etc/phone-farm/config.toml`, un certificat HTTPS auto-signé, vous demande un **mot de passe**
@@ -51,7 +73,7 @@ Le script :
 6. installe et démarre deux services : `phone-farm` (panneau web) et `phone-farm-mcp` (MCP HTTP, en local).
 
 **Ensuite, déconnectez-vous de votre session Linux puis reconnectez-vous** (ou redémarrez) pour que le
-groupe `plugdev` soit pris en compte, et rebranchez les téléphones.
+groupe `plugdev` (ou `adbusers` sur Arch) soit pris en compte, et rebranchez les téléphones.
 
 Vérifier que tout va bien :
 
@@ -117,7 +139,7 @@ Le panneau affiche l'état de chaque téléphone :
 | --- | --- |
 | vidéo visible | tout est bon |
 | En attente d'autorisation | déverrouiller le téléphone et accepter « Autoriser le débogage USB » |
-| Accès USB refusé par Linux | se reconnecter à la session Linux (groupe `plugdev`), rebrancher |
+| Accès USB refusé par Linux | se reconnecter à la session Linux (groupe `plugdev` ou `adbusers`), rebrancher |
 | Hors ligne | débrancher/rebrancher, changer de câble ou de port |
 
 ## 4. Le panneau web
@@ -156,7 +178,8 @@ envoyés comme du texte.
 
 L'idée : votre PC parle au serveur `adb` du Linux à travers un tunnel SSH chiffré. Tous les outils (adb,
 scrcpy, Android Studio, Unity, Godot…) voient alors les téléphones du Linux comme s'ils étaient branchés sur
-votre PC. Il faut un accès SSH au Linux (`sudo apt install openssh-server` sur le Linux).
+votre PC. Il faut un accès SSH au Linux (`sudo apt install openssh-server` sur Debian/Ubuntu,
+`sudo pacman -S openssh && sudo systemctl enable --now sshd` sur Arch).
 
 Sur votre PC (Linux, macOS ou Windows avec OpenSSH), arrêtez d'abord votre `adb` local, puis ouvrez le
 tunnel et laissez ce terminal ouvert :
@@ -196,6 +219,9 @@ Remarques :
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 ```
+
+Sur Arch, Tailscale est dans les dépôts : `sudo pacman -S tailscale && sudo systemctl enable --now tailscaled`,
+puis `sudo tailscale up`.
 
 Ensuite, depuis n'importe où, utilisez l'adresse Tailscale du Linux (`tailscale ip -4`, du type
 `100.x.y.z`) : `https://100.x.y.z:8443` pour le panneau et `ssh utilisateur@100.x.y.z` pour le tunnel ADB.
@@ -305,7 +331,7 @@ Après une modification : `sudo systemctl restart phone-farm phone-farm-mcp`.
 
 ## 9. Dépannage
 
-- **« no permissions » / Accès USB refusé** : vérifiez `groups` (doit contenir `plugdev`), reconnectez-vous,
+- **« no permissions » / Accès USB refusé** : vérifiez `groups` (doit contenir `plugdev`, ou `adbusers` sur Arch), reconnectez-vous,
   rebranchez. Si un `adb` a été lancé un jour avec `sudo`, faites `sudo adb kill-server` puis
   `sudo systemctl restart phone-farm`.
 - **La vidéo s'affiche mais les clics ne font rien (Xiaomi)** : « Débogage USB (paramètres de sécurité) ».
