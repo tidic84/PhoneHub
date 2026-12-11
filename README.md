@@ -225,6 +225,7 @@ puis `sudo tailscale up`.
 
 Ensuite, depuis n'importe où, utilisez l'adresse Tailscale du Linux (`tailscale ip -4`, du type
 `100.x.y.z`) : `https://100.x.y.z:8443` pour le panneau et `ssh utilisateur@100.x.y.z` pour le tunnel ADB.
+Pour le serveur MCP, le script `scripts/setup-tailscale.sh` fait toute la configuration (voir 7 c).
 
 ## 7. Claude pilote les téléphones (serveur MCP)
 
@@ -265,16 +266,58 @@ claude mcp add phone-farm -- ssh utilisateur@ip-du-linux /opt/phone-farm/.venv/b
 
 Pas de port à ouvrir, tout passe par SSH (et marche aussi via Tailscale).
 
-### c) Claude Duet ou claude.ai (connecteur personnalisé)
+### c) Claude Code sur un autre PC, via un tunnel Tailscale (HTTPS privé)
+
+Sans SSH : le Linux publie le serveur MCP en HTTPS **uniquement sur votre réseau Tailscale**
+(`tailscale serve`), avec un vrai certificat. Personne en dehors de vos appareils ne peut le joindre, et le
+jeton reste obligatoire en plus.
+
+Sur le Linux (Debian, Ubuntu ou Arch) :
+
+```bash
+cd PhoneHub
+sudo ./scripts/setup-tailscale.sh
+```
+
+(ou directement à l'installation : `sudo ./install.sh --tailscale`)
+
+Le script installe Tailscale si besoin, démarre `tailscaled`, lance `tailscale up` (**ouvrez le lien
+affiché** pour autoriser la machine dans votre compte Tailscale ; c'est la seule étape manuelle), remet le
+serveur MCP en écoute locale (`127.0.0.1`) et le publie sur `https://<machine>.<reseau>.ts.net/mcp`. Il
+affiche l'adresse exacte à la fin. Cette configuration est gardée par Tailscale : elle revient toute seule
+après un redémarrage.
+
+Si Tailscale répond que HTTPS n'est pas activé, ouvrez la console Tailscale › DNS, activez **MagicDNS** et
+les **certificats HTTPS**, puis relancez le script.
+
+Sur l'autre PC (connecté au même réseau Tailscale) :
+
+```bash
+sudo grep '^token' /etc/phone-farm/config.toml    # sur le Linux, pour lire le jeton
+claude mcp add --transport http phone-farm https://<machine>.<reseau>.ts.net/mcp --header "Authorization: Bearer <JETON>"
+```
+
+Autres commandes : `sudo ./scripts/setup-tailscale.sh status` (état), `sudo ./scripts/setup-tailscale.sh off`
+(arrêter la publication).
+
+Facultatif, pour limiter qui peut joindre la machine : `docs/tailscale-acl.hujson` contient une politique
+d'accès à coller dans la console Tailscale › Access controls (étiquette `tag:phonefarm`, ports MCP, panneau
+et SSH ouverts aux membres du réseau, Funnel réservé à cette machine). Pour poser l'étiquette à la première
+connexion : `sudo ./scripts/setup-tailscale.sh --tag`.
+
+### d) Claude Duet ou claude.ai (connecteur personnalisé)
 
 Un connecteur personnalisé est appelé **depuis les serveurs d'Anthropic**, pas depuis votre PC : il lui faut
 une **adresse HTTPS publique**. Le service `phone-farm-mcp` écoute seulement en local (`127.0.0.1:8765`) ;
 on le publie avec un tunnel :
 
-- **Tailscale Funnel** (adresse fixe du type `https://linux.votre-reseau.ts.net`) :
+- **Tailscale Funnel** (adresse fixe du type `https://machine.votre-reseau.ts.net`) : c'est la même
+  configuration que ci-dessus, mais **publique sur Internet**. À activer exprès :
   ```bash
-  sudo tailscale funnel --bg 8765
+  sudo ./scripts/setup-tailscale.sh public
   ```
+  Le script affiche l'adresse du connecteur. Funnel doit être autorisé pour la machine dans la politique
+  Tailscale (Tailscale affiche un lien sinon ; voir aussi `docs/tailscale-acl.hujson`).
 - ou **Cloudflare Tunnel** : `cloudflared tunnel --url http://127.0.0.1:8765` donne une adresse
   `https://….trycloudflare.com` (qui change à chaque lancement ; un tunnel nommé Cloudflare donne une
   adresse fixe).
@@ -301,8 +344,9 @@ claude mcp add --transport http phone-farm https://<votre-adresse-publique>/mcp 
   puis `sudo systemctl restart phone-farm-mcp`, et mettez à jour le connecteur.
 - Gardez `adb_shell` désactivé tant que vous n'en avez pas besoin.
 - Utilisez des téléphones de test sans vos comptes personnels : Claude voit tout ce qui s'affiche.
-- Coupez le tunnel quand vous ne vous en servez pas : `sudo tailscale funnel --bg 8765 off`
-  (ou arrêtez `cloudflared`).
+- Coupez l'accès public quand vous ne vous en servez pas : `sudo ./scripts/setup-tailscale.sh private`
+  (retour au réseau Tailscale seulement) ou `sudo ./scripts/setup-tailscale.sh off` (ou arrêtez
+  `cloudflared`).
 - Seul le serveur MCP est publié ; le panneau web reste accessible uniquement en local ou via Tailscale.
 
 ### Exemples de demandes à Claude
@@ -356,6 +400,8 @@ phonefarm/
   web.py          serveur web (Starlette/uvicorn), API, WebSockets, connexion
   mcp_server.py   serveur MCP (stdio et Streamable HTTP avec jeton)
   static/         page web (décodage vidéo WebCodecs dans le navigateur)
+scripts/          setup-tailscale.sh : publication du serveur MCP via Tailscale (serve / funnel)
+docs/             exemple de politique d'accès Tailscale
 tests/            tests avec un faux adb et un faux téléphone qui envoie une vraie vidéo H.264
 ```
 

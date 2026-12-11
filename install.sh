@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installation de Phone Farm sur Debian / Ubuntu ou Arch Linux (et dérivées).
-# Usage : sudo ./install.sh
+# Usage : sudo ./install.sh [--tailscale]
+#   --tailscale : publie aussi le serveur MCP sur votre réseau Tailscale (scripts/setup-tailscale.sh)
 set -euo pipefail
 
 SCRCPY_VERSION="5.0.1"
@@ -14,6 +15,14 @@ SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
 lan_ip() {
   ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}' || true
 }
+
+WITH_TAILSCALE=0
+for arg in "$@"; do
+  case "$arg" in
+    --tailscale) WITH_TAILSCALE=1 ;;
+    *) echo "Argument inconnu : $arg (seul --tailscale est accepté)" >&2; exit 1 ;;
+  esac
+done
 
 if [[ $EUID -ne 0 ]]; then
   echo "Lancez ce script avec sudo : sudo ./install.sh" >&2
@@ -147,3 +156,10 @@ echo "  Panneau web : https://${LAN_IP:-<ip-du-linux>}:${PORT:-8443}  (accepter 
 echo "  Vérification : sudo -u $RUN_USER $PY doctor"
 echo "  Serveur MCP HTTP : http://127.0.0.1:8765/mcp (jeton dans $CONF_DIR/config.toml)"
 echo "Important : déconnectez-vous puis reconnectez-vous (groupe $USB_GROUP), puis rebranchez les téléphones."
+
+if [[ $WITH_TAILSCALE == 1 ]]; then
+  echo
+  PHONEFARM_CONFIG="$CONF_DIR/config.toml" bash "$SRC_DIR/scripts/setup-tailscale.sh" private
+else
+  echo "Accès au serveur MCP depuis un autre PC via Tailscale : sudo ./scripts/setup-tailscale.sh"
+fi

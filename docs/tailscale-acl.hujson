@@ -1,0 +1,36 @@
+// Exemple de politique Tailscale pour Phone Farm (facultatif).
+// À coller / fusionner dans la console Tailscale > Access controls.
+// La machine Linux doit porter l'étiquette tag:phonefarm
+// (sudo ./scripts/setup-tailscale.sh --tag à la première connexion,
+//  ou console > Machines > Edit ACL tags).
+{
+  // Qui a le droit de poser l'étiquette tag:phonefarm sur une machine.
+  "tagOwners": {
+    "tag:phonefarm": ["autogroup:admin"],
+  },
+
+  "grants": [
+    // Les membres du réseau Tailscale peuvent joindre :
+    //   443  = serveur MCP (tailscale serve), 8443 = panneau web, 22 = SSH (tunnel ADB, MCP via SSH)
+    {
+      "src": ["autogroup:member"],
+      "dst": ["tag:phonefarm"],
+      "ip":  ["tcp:443", "tcp:8443", "tcp:22"],
+    },
+    // Garder l'accès entre vos autres appareils (règle par défaut de Tailscale).
+    {
+      "src": ["autogroup:member"],
+      "dst": ["autogroup:self"],
+      "ip":  ["*"],
+    },
+  ],
+
+  // Autorise Tailscale Funnel (adresse publique) UNIQUEMENT pour la machine Phone Farm.
+  // Retirez ce bloc si vous n'utilisez pas Claude Duet / claude.ai.
+  "nodeAttrs": [
+    {
+      "target": ["tag:phonefarm"],
+      "attr":   ["funnel"],
+    },
+  ],
+}
