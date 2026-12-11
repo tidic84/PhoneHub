@@ -10,6 +10,8 @@ WorkingDirectory=/opt/phone-farm
 Environment=PHONEFARM_CONFIG=/etc/phone-farm/config.toml
 Environment=PATH=/opt/phone-farm/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/opt/phone-farm/.venv/bin/python -m phonefarm mcp --http
+StateDirectory=phone-farm
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=3
 

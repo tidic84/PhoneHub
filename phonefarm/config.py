@@ -58,6 +58,11 @@ class McpConfig:
     allow_shell: bool = False   # outil `adb_shell` pour Claude (désactivé par défaut)
     screenshot_max_side: int = 1280
     apk_dir: str = "/opt/phone-farm/apks"  # dossier autorisé pour install_apk(path=...)
+    # Adresse HTTPS publique du serveur (ex. https://machine.reseau.ts.net), sans /mcp.
+    # Renseignée : active la connexion OAuth (connecteur personnalisé Claude Duet / claude.ai).
+    public_url: str = ""
+    # Dossier où garder les connexions OAuth (clients, jetons) entre deux redémarrages.
+    state_dir: str = "/var/lib/phone-farm"
 
 
 @dataclass

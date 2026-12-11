@@ -308,45 +308,72 @@ connexion : `sudo ./scripts/setup-tailscale.sh --tag`.
 ### d) Claude Duet ou claude.ai (connecteur personnalisé)
 
 Un connecteur personnalisé est appelé **depuis les serveurs d'Anthropic**, pas depuis votre PC : il lui faut
-une **adresse HTTPS publique**. Le service `phone-farm-mcp` écoute seulement en local (`127.0.0.1:8765`) ;
-on le publie avec un tunnel :
+une **adresse HTTPS publique**, et il ne peut pas envoyer d'en-tête `Authorization` fixe (sauf pour
+certaines organisations, en bêta). Phone Farm propose donc une **connexion OAuth** : en ajoutant le
+connecteur, Claude vous envoie sur une page Phone Farm qui demande **le mot de passe du panneau web**.
+Une fois autorisé, Claude garde la connexion (jeton renouvelé automatiquement) ; vous n'avez rien à recopier.
 
-- **Tailscale Funnel** (adresse fixe du type `https://machine.votre-reseau.ts.net`) : c'est la même
-  configuration que ci-dessus, mais **publique sur Internet**. À activer exprès :
-  ```bash
-  sudo ./scripts/setup-tailscale.sh public
-  ```
-  Le script affiche l'adresse du connecteur. Funnel doit être autorisé pour la machine dans la politique
-  Tailscale (Tailscale affiche un lien sinon ; voir aussi `docs/tailscale-acl.hujson`).
-- ou **Cloudflare Tunnel** : `cloudflared tunnel --url http://127.0.0.1:8765` donne une adresse
-  `https://….trycloudflare.com` (qui change à chaque lancement ; un tunnel nommé Cloudflare donne une
-  adresse fixe).
-
-Récupérez le jeton : `sudo grep '^token' /etc/phone-farm/config.toml`.
-
-Dans Claude Duet / claude.ai, ajoutez un **connecteur personnalisé** (réglages des connecteurs › Ajouter un
-connecteur personnalisé) avec l'adresse :
-
-```
-https://<votre-adresse-publique>/t/<JETON>/mcp
-```
-
-Claude Code peut aussi utiliser cette adresse publique avec un en-tête au lieu du jeton dans l'URL :
+**1. Sur le Linux** (mise à jour puis publication publique) :
 
 ```bash
-claude mcp add --transport http phone-farm https://<votre-adresse-publique>/mcp --header "Authorization: Bearer <JETON>"
+cd PhoneHub
+git pull
+sudo ./install.sh                         # met à jour le programme et les services, garde votre config
+sudo ./scripts/setup-tailscale.sh public  # Tailscale Funnel : adresse HTTPS publique
 ```
+
+Le script active Funnel, renseigne `public_url` dans `/etc/phone-farm/config.toml` (ce qui active OAuth)
+et affiche l'adresse du connecteur, par exemple `https://machine.reseau.ts.net/mcp`. Si Tailscale répond
+que Funnel n'est pas autorisé, suivez le lien qu'il affiche (ou ajoutez l'attribut `funnel` dans la
+politique d'accès, voir `docs/tailscale-acl.hujson`), puis relancez le script.
+
+**2. Dans Claude Duet** : Réglages › Plugins (ou Connexions, selon l'app) › **Ajouter un connecteur
+personnalisé**. Sur claude.ai : Personnaliser › Connecteurs › **Add custom connector**.
+
+| Champ | Valeur |
+| --- | --- |
+| Nom | `Phone Farm` |
+| URL du serveur MCP | `https://<machine>.<reseau>.ts.net/mcp` (exactement l'adresse affichée par le script) |
+| Authentification (si demandée) | « Sign in now » / se connecter maintenant |
+| Client OAuth (si demandé) | **« Register automatically »** (enregistrement automatique) |
+| ID et secret client OAuth | **laisser vides** |
+
+**3. Cliquez sur Ajouter, puis Connecter.** Une page « Autoriser l'accès aux téléphones ? » s'ouvre :
+vérifiez que le retour indique `claude.ai`, tapez le mot de passe du panneau Phone Farm et cliquez sur
+**Autoriser**. Le connecteur apparaît alors connecté, avec ses outils (`list_devices`, `screenshot`…).
+
+Claude Code peut utiliser la même adresse, soit avec le jeton en en-tête :
+
+```bash
+claude mcp add --transport http phone-farm https://<machine>.<reseau>.ts.net/mcp --header "Authorization: Bearer <JETON>"
+```
+
+soit sans en-tête (`claude mcp add --transport http phone-farm https://<machine>.<reseau>.ts.net/mcp`) :
+Claude Code ouvre alors la même page de connexion dans votre navigateur.
+
+**Solution de secours : l'URL secrète.** Si la connexion OAuth échoue, ajoutez le connecteur avec
+l'adresse `https://<machine>.<reseau>.ts.net/t/<JETON>/mcp` et choisissez « No sign-in » / sans
+connexion. C'est plus simple mais moins sûr : le jeton fait partie de l'adresse, qui peut se retrouver dans
+des journaux ou des captures d'écran, et quiconque la connaît pilote les téléphones. Préférez OAuth.
+
+Pour un tunnel **Cloudflare** au lieu de Funnel (`cloudflared tunnel --url http://127.0.0.1:8765`),
+mettez vous-même l'adresse obtenue dans `[mcp] public_url` puis `sudo systemctl restart phone-farm-mcp`
+(un tunnel « trycloudflare » change d'adresse à chaque lancement : il faut alors refaire le connecteur).
 
 **Sécurité, à lire :**
 
-- Toute personne qui connaît cette adresse peut piloter les téléphones. Ne la partagez pas. Pour changer le
-  jeton : `sudo /opt/phone-farm/.venv/bin/python -m phonefarm -c /etc/phone-farm/config.toml gen-token`
-  puis `sudo systemctl restart phone-farm-mcp`, et mettez à jour le connecteur.
+- Avec Funnel, la page de connexion est joignable depuis Internet : choisissez un **mot de passe solide**
+  pour le panneau (`sudo /opt/phone-farm/.venv/bin/python -m phonefarm -c /etc/phone-farm/config.toml set-password`,
+  puis `sudo systemctl restart phone-farm phone-farm-mcp`). Les essais sont limités à 10 par 10 minutes.
+- Pour **déconnecter tous les connecteurs** d'un coup, changez le jeton MCP :
+  `sudo /opt/phone-farm/.venv/bin/python -m phonefarm -c /etc/phone-farm/config.toml gen-token` puis
+  `sudo systemctl restart phone-farm-mcp`. Il faudra reconnecter Claude Duet (et mettre à jour Claude Code).
+- Les jetons OAuth sont gardés hachés dans `/var/lib/phone-farm/oauth.json` (accès 1 jour, renouvellement
+  90 jours).
 - Gardez `adb_shell` désactivé tant que vous n'en avez pas besoin.
 - Utilisez des téléphones de test sans vos comptes personnels : Claude voit tout ce qui s'affiche.
 - Coupez l'accès public quand vous ne vous en servez pas : `sudo ./scripts/setup-tailscale.sh private`
-  (retour au réseau Tailscale seulement) ou `sudo ./scripts/setup-tailscale.sh off` (ou arrêtez
-  `cloudflared`).
+  (retour au réseau Tailscale seulement) ou `sudo ./scripts/setup-tailscale.sh off`.
 - Seul le serveur MCP est publié ; le panneau web reste accessible uniquement en local ou via Tailscale.
 
 ### Exemples de demandes à Claude
@@ -399,6 +426,7 @@ phonefarm/
   devices.py      détection des téléphones, diffusion vidéo vers plusieurs navigateurs
   web.py          serveur web (Starlette/uvicorn), API, WebSockets, connexion
   mcp_server.py   serveur MCP (stdio et Streamable HTTP avec jeton)
+  oauth.py        connexion OAuth (connecteur Claude Duet / claude.ai), page de consentement
   static/         page web (décodage vidéo WebCodecs dans le navigateur)
 scripts/          setup-tailscale.sh : publication du serveur MCP via Tailscale (serve / funnel)
 docs/             exemple de politique d'accès Tailscale

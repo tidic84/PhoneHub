@@ -45,3 +45,9 @@ allow_shell = false
 screenshot_max_side = 1280
 # Dossier où déposer les APK que Claude peut installer avec install_apk(path=...)
 apk_dir = "/opt/phone-farm/apks"
+# Adresse HTTPS publique du serveur MCP, sans /mcp (ex. "https://machine.reseau.ts.net").
+# Remplie par scripts/setup-tailscale.sh. Active la connexion OAuth pour un connecteur
+# personnalisé Claude Duet / claude.ai (connexion protégée par le mot de passe du panneau).
+public_url = ""
+# Dossier des connexions OAuth (créé par systemd).
+state_dir = "/var/lib/phone-farm"

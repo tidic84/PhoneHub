@@ -46,6 +46,17 @@ mcp_value() {
     }' "$CONF"
 }
 
+# Écrit (ou ajoute) key = "value" dans la section [mcp].
+set_mcp_value() {
+  awk -v key="$1" -v val="$2" '
+    function flush() { if (in_mcp && !done) { print key " = \"" val "\""; done = 1 } }
+    /^\[/ { flush(); in_mcp = ($0 == "[mcp]") ; print; next }
+    in_mcp && $0 ~ "^"key"[[:space:]]*=" { print key " = \"" val "\""; done = 1; next }
+    { print }
+    END { flush() }' "$CONF" > "$CONF.tmp"
+  cat "$CONF.tmp" > "$CONF" && rm -f "$CONF.tmp"
+}
+
 MCP_PORT="$(mcp_value port)"; MCP_PORT="${MCP_PORT:-8765}"
 TARGET="http://127.0.0.1:$MCP_PORT"
 
@@ -124,6 +135,13 @@ else
 fi
 
 DNS_NAME="$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
+if [[ -n "$DNS_NAME" ]]; then
+  # Adresse publique du serveur : active la connexion OAuth (connecteur Claude Duet / claude.ai).
+  if [[ "$(mcp_value public_url)" != "https://$DNS_NAME" ]]; then
+    set_mcp_value public_url "https://$DNS_NAME"
+    systemctl restart phone-farm-mcp.service || true
+  fi
+fi
 DNS_NAME="${DNS_NAME:-<machine>.<reseau>.ts.net}"
 
 echo
@@ -133,10 +151,11 @@ echo "Claude Code (sur un PC de votre réseau Tailscale) :"
 echo "  claude mcp add --transport http phone-farm https://$DNS_NAME/mcp --header \"Authorization: Bearer <JETON>\""
 if [[ $MODE == public ]]; then
   echo
-  echo "Connecteur personnalisé Claude Duet / claude.ai (adresse secrète, ne la partagez pas) :"
-  echo "  https://$DNS_NAME/t/<JETON>/mcp"
+  echo "Connecteur personnalisé Claude Duet / claude.ai :"
+  echo "  URL : https://$DNS_NAME/mcp   (laisser l'ID et le secret client OAuth vides)"
+  echo "  À la connexion, une page Phone Farm demande le mot de passe du panneau web."
   echo
-  echo "Attention : cette adresse est joignable depuis Internet. Le jeton protège l'accès."
+  echo "Attention : cette adresse est joignable depuis Internet. Le mot de passe et le jeton protègent l'accès."
   echo "Pour revenir en privé : sudo $0 private   |   tout couper : sudo $0 off"
 fi
 echo

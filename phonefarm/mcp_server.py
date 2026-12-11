@@ -181,14 +181,21 @@ def input_text_arg(text: str) -> str:
     return shlex.quote(text.replace("%", "\\%").replace(" ", "%s"))
 
 
-def build_server(cfg: Config):
+def build_server(cfg: Config, oauth=None):
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.utilities.types import Image
 
     from mcp.server.mcpserver.exceptions import ToolError
 
     tools = PhoneFarmTools(cfg)
-    mcp = MCPServer(name="phone-farm", instructions=INSTRUCTIONS)
+    if oauth is not None:
+        from .oauth import auth_settings
+
+        mcp = MCPServer(name="phone-farm", instructions=INSTRUCTIONS,
+                        auth_server_provider=oauth, auth=auth_settings(cfg.mcp.public_url))
+        mcp.custom_route("/oauth/consent", methods=["GET", "POST"])(oauth.consent)
+    else:
+        mcp = MCPServer(name="phone-farm", instructions=INSTRUCTIONS)
 
     def tool():
         """Comme @mcp.tool(), mais les erreurs prévues (adb, mauvais argument) sont montrées à Claude."""
@@ -497,14 +504,17 @@ class TokenGate:
     """Protège le point d'accès HTTP MCP par un jeton.
 
     Accepté : en-tête `Authorization: Bearer <jeton>` (Claude Code),
-    ou URL secrète `/t/<jeton>/mcp` (connecteur personnalisé claude.ai / Claude Duet).
+    ou URL secrète `/t/<jeton>/mcp` (connecteur personnalisé sans OAuth).
+    Avec `oauth=True`, seule l'URL secrète est traitée ici (le jeton est alors passé en en-tête) :
+    le reste est vérifié par l'authentification OAuth du SDK MCP.
     """
 
-    def __init__(self, app, token: str):
+    def __init__(self, app, token: str, oauth: bool = False):
         if len(token) < 24:
             raise SystemExit("Le jeton MCP doit faire au moins 24 caractères (python -m phonefarm gen-token).")
         self.app = app
         self.token = token
+        self.oauth = oauth
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -515,9 +525,13 @@ class TokenGate:
             token = parts[2] if len(parts) > 2 else ""
             rest = "/" + (parts[3] if len(parts) > 3 else "")
             if hmac.compare_digest(token.encode(), self.token.encode()):
-                scope = dict(scope, path=rest, raw_path=rest.encode())
+                headers = [(k, v) for k, v in scope.get("headers", []) if k != b"authorization"]
+                headers.append((b"authorization", b"Bearer " + self.token.encode()))
+                scope = dict(scope, path=rest, raw_path=rest.encode(), headers=headers)
                 return await self.app(scope, receive, send)
             return await self._deny(scope, receive, send, 404)
+        if self.oauth:
+            return await self.app(scope, receive, send)
         auth = ""
         for k, v in scope.get("headers", []):
             if k == b"authorization":
@@ -537,13 +551,21 @@ class TokenGate:
 def build_http_app(cfg: Config):
     from mcp.server.transport_security import TransportSecuritySettings
 
-    mcp = build_server(cfg)
+    oauth = None
+    if cfg.mcp.public_url:
+        from .oauth import PhoneFarmOAuth
+
+        if not cfg.mcp.public_url.startswith("https://"):
+            raise SystemExit("[mcp] public_url doit commencer par https://")
+        oauth = PhoneFarmOAuth(public_url=cfg.mcp.public_url, static_token=cfg.mcp.token,
+                               password_hash=cfg.server.password_hash, state_dir=cfg.mcp.state_dir)
+    mcp = build_server(cfg, oauth)
     app = mcp.streamable_http_app(
         streamable_http_path="/mcp",
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
         host=cfg.mcp.host,
     )
-    return TokenGate(app, cfg.mcp.token)
+    return TokenGate(app, cfg.mcp.token, oauth=oauth is not None)
 
 
 def run_stdio(cfg: Config) -> None:
