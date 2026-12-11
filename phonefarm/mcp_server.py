@@ -26,6 +26,7 @@ from urllib.parse import urlparse
 from . import control as C
 from .adb import Adb, AdbError
 from .config import Config
+from .recording import Recorder, settings_from_config
 
 log = logging.getLogger("phonefarm.mcp")
 
@@ -38,6 +39,8 @@ Coordinates are always in the pixel space of the most recent screenshot of that 
 downscaled from the real screen; the server converts). Games (Unity, Unreal, Godot…) usually expose no UI tree,
 so rely on screenshots; for regular Android UIs dump_ui/tap_element are more precise. Use get_logcat to look
 for crashes (FATAL EXCEPTION, ANR) after an action.
+To film a phone's screen: start_recording(device, name) -> gestures -> stop_recording(device); the mp4 stays on
+the Linux box, get_recording_link gives a time-limited HTTPS download link.
 """
 
 
@@ -188,6 +191,7 @@ def build_server(cfg: Config, oauth=None):
     from mcp.server.mcpserver.exceptions import ToolError
 
     tools = PhoneFarmTools(cfg)
+    recorder = Recorder(settings_from_config(cfg))
     if oauth is not None:
         from .oauth import auth_settings
 
@@ -484,7 +488,66 @@ def build_server(cfg: Config, oauth=None):
     async def get_farm_info() -> str:
         """Where to put APKs for install_apk(path=…), and which optional tools are enabled."""
         return j({"apk_dir": cfg.mcp.apk_dir, "adb_shell_tool": cfg.mcp.allow_shell,
-                  "screenshot_max_side": cfg.mcp.screenshot_max_side})
+                  "screenshot_max_side": cfg.mcp.screenshot_max_side,
+                  "recordings_dir": cfg.recording.dir, "recording_download_links": recorder.links_enabled})
+
+    # --- enregistrement vidéo de l'écran (voir recording.py) -----------------------
+    def label_of(serial: str) -> str:
+        return (tools.info_cache.get(serial) or {}).get("model") or serial
+
+    @tool()
+    async def start_recording(device: str | None = None, name: str | None = None, max_seconds: int = 300,
+                              bit_rate_mbps: float = 8.0, max_side: int = 0, audio: bool = False,
+                              backend: str | None = None) -> str:
+        """Start filming a phone's screen. Returns at once; the phone keeps recording while you tap/swipe.
+        Then call stop_recording(device) to finish and get the mp4 on the Linux box.
+        name: file name for the take (e.g. 'ep11_plan03_chat'); default is model + date.
+        max_seconds: safety limit, the recording ends by itself after it (default 300).
+        bit_rate_mbps: video quality (8 is good for 1080p). max_side: 0 = native resolution, else the longest
+        side in pixels (e.g. 1280). audio: also record the phone's sound (scrcpy client only, Android 11+; on
+        Android 11 the phone must be unlocked; the phone's speaker goes quiet while recording).
+        backend: 'scrcpy' (no length limit, audio) or 'screenrecord' (built into Android, video only, 180 s
+        per file, longer takes are chained and joined); default: scrcpy when installed."""
+        serial = await tools.resolve(device)
+        return j(await asyncio.to_thread(recorder.start, serial, label_of(serial), name, max_seconds,
+                                         bit_rate_mbps, max_side, audio, backend))
+
+    @tool()
+    async def stop_recording(device: str | None = None) -> str:
+        """Stop the recording on a phone (cleanly, so the mp4 is complete), save it on the Linux box and return
+        its name, duration (s), size (MB) and, when links are on, a download_url (curl -fL -o f.mp4 '<url>').
+        Also collects a recording that already ended by itself at max_seconds."""
+        serial = await tools.resolve(device)
+        return j(await asyncio.to_thread(recorder.stop, serial, label_of(serial)))
+
+    @tool()
+    async def list_recordings() -> str:
+        """List recordings in progress and the saved mp4 files (newest first: name, size, duration)."""
+        return j(await asyncio.to_thread(recorder.listing))
+
+    @tool()
+    async def get_recording_link(name: str, valid_minutes: int = 60) -> str:
+        """Signed HTTPS link to download one saved recording, valid for valid_minutes (max 1440). Download it
+        with curl -fL -o file.mp4 '<url>'. Anyone holding the link can get that one file until it expires,
+        so don't post it publicly."""
+        return j(await asyncio.to_thread(recorder.link, name, valid_minutes))
+
+    @tool()
+    async def delete_recording(name: str) -> str:
+        """Delete one saved recording from the Linux box (frees disk space). Cannot be undone."""
+        return j(await asyncio.to_thread(recorder.delete, name))
+
+    from starlette.requests import Request
+    from starlette.responses import FileResponse, PlainTextResponse
+
+    @mcp.custom_route("/recordings/{name}", methods=["GET"])
+    async def download_recording(request: Request):
+        """Téléchargement d'une vidéo par lien signé (le jeton MCP n'est pas demandé : la signature suffit)."""
+        p = recorder.check_link(request.path_params.get("name", ""), request.query_params.get("exp", ""),
+                                request.query_params.get("sig", ""))
+        if p is None:
+            return PlainTextResponse("Not found", status_code=404)
+        return FileResponse(p, media_type="video/mp4", filename=p.name)
 
     if cfg.mcp.allow_shell:
         @tool()
@@ -497,6 +560,7 @@ def build_server(cfg: Config, oauth=None):
             return (text[-50_000:] or "(no output)") + (f"\n[exit code {rc}]" if rc else "")
 
     mcp._phonefarm_tools = tools  # pour les tests
+    mcp._phonefarm_recorder = recorder
     return mcp
 
 
@@ -505,6 +569,7 @@ class TokenGate:
 
     Accepté : en-tête `Authorization: Bearer <jeton>` (Claude Code),
     ou URL secrète `/t/<jeton>/mcp` (connecteur personnalisé sans OAuth).
+    Exception : `/recordings/…` (vidéos filmées), protégé par sa propre signature à durée limitée.
     Avec `oauth=True`, seule l'URL secrète est traitée ici (le jeton est alors passé en en-tête) :
     le reste est vérifié par l'authentification OAuth du SDK MCP.
     """
@@ -520,6 +585,8 @@ class TokenGate:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         path: str = scope["path"]
+        if path.startswith("/recordings/") and scope.get("method") in ("GET", "HEAD"):
+            return await self.app(scope, receive, send)
         if path.startswith("/t/"):
             parts = path.split("/", 3)
             token = parts[2] if len(parts) > 2 else ""

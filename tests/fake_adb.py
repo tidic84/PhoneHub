@@ -5,6 +5,8 @@ Les commandes `input` et les messages de contrôle scrcpy sont écrits dans FAKE
 """
 import io
 import os
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -45,7 +47,52 @@ def png() -> bytes:
     return buf.getvalue()
 
 
+def device_dir() -> str:
+    """Faux /data/local/tmp du téléphone (pour screenrecord)."""
+    d = os.environ.get("FAKE_DEVICE_DIR") or os.path.join(os.path.dirname(LOG), "device")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def screenrecord(args: list[str]) -> int:
+    """Faux screenrecord : « filme » jusqu'à SIGINT ou --time-limit, puis écrit FAKE_MP4."""
+    if os.environ.get("FAKE_SCREENRECORD_FAIL"):
+        print("ERROR: unable to configure video encoder", flush=True)
+        return 1
+    log("SCREENRECORD " + " ".join(args))
+    limit = int([a for a in args if a.startswith("--time-limit=")][0].split("=")[1])
+    pidfile = os.path.join(device_dir(), "screenrecord.pid")
+    with open(pidfile, "w") as fh:
+        fh.write(str(os.getpid()))
+    stopped = []
+    signal.signal(signal.SIGINT, lambda *_: stopped.append(1))
+    t0 = time.time()
+    while not stopped and time.time() - t0 < limit:
+        time.sleep(0.05)
+    shutil.copy(os.environ["FAKE_MP4"], os.path.join(device_dir(), os.path.basename(args[-1])))
+    os.unlink(pidfile)
+    return 0
+
+
 def shell(cmd: str) -> int:
+    if cmd.startswith("pkill -2"):
+        log("SHELL " + cmd)
+        try:
+            with open(os.path.join(device_dir(), "screenrecord.pid")) as fh:
+                os.kill(int(fh.read()), signal.SIGINT)
+            return 0
+        except (OSError, ValueError):
+            return 1
+    if cmd == "wm size":
+        print("Physical size: 1080x2400")
+        return 0
+    if cmd.startswith("rm -f /data/local/tmp/"):
+        log("SHELL " + cmd)
+        for path in cmd.split()[2:]:
+            target = os.path.join(device_dir(), os.path.basename(path))
+            if os.path.exists(target):
+                os.unlink(target)
+        return 0
     if "getprop" in cmd:
         for k, v in PROPS.items():
             print(f"{k}={v}")
@@ -97,8 +144,18 @@ def main(argv: list[str]) -> int:
     if cmd == "devices":
         sys.stdout.write(DEVICES)
         return 0
+    if cmd == "shell" and args[:1] == ["screenrecord"]:
+        return screenrecord(args[1:])
     if cmd == "shell":
         return shell(" ".join(args))
+    if cmd == "pull":
+        src = os.path.join(device_dir(), os.path.basename(args[0]))
+        if not os.path.exists(src):
+            print(f"adb: error: failed to stat remote object '{args[0]}': No such file or directory",
+                  file=sys.stderr)
+            return 1
+        shutil.copy(src, args[1])
+        return 0
     if cmd == "exec-out" and args[:2] == ["screencap", "-p"]:
         sys.stdout.buffer.write(png())
         return 0

@@ -40,6 +40,13 @@ async def _doctor(cfg) -> int:
     ok &= exists
     print(f"[{'OK' if cfg.server.password_hash else '!!'}] mot de passe du panneau web défini")
     print(f"[{'OK' if cfg.server.tls_cert else '--'}] HTTPS : {cfg.server.tls_cert or 'non (vidéo seulement via localhost)'}")
+    rec = cfg.recording
+    client = shutil.which(rec.scrcpy_path) if os.path.sep not in rec.scrcpy_path else (
+        rec.scrcpy_path if os.access(rec.scrcpy_path, os.X_OK) else None)
+    print(f"[{'OK' if client else '--'}] enregistrement vidéo : "
+          + (f"client scrcpy {client}" if client else "screenrecord (client scrcpy absent : vidéo seule, morceaux de 180 s)"))
+    ffmpeg = shutil.which(rec.ffmpeg_path)
+    print(f"[{'OK' if ffmpeg else '--'}] ffmpeg : {ffmpeg or 'absent (les longues prises screenrecord resteront en morceaux)'}")
     if adb_bin:
         adb = Adb(cfg.adb.adb_path)
         try:

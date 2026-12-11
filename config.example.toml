@@ -51,3 +51,21 @@ apk_dir = "/opt/phone-farm/apks"
 public_url = ""
 # Dossier des connexions OAuth (créé par systemd).
 state_dir = "/var/lib/phone-farm"
+
+[recording]
+# Vidéos filmées par Claude (outils start_recording / stop_recording).
+dir = "/opt/phone-farm/recordings"
+# auto = client scrcpy s'il est installé (pas de limite de durée, son en option),
+# sinon screenrecord (intégré à Android : vidéo seule, morceaux de 180 s recollés avec ffmpeg).
+backend = "auto"
+# Client scrcpy statique installé par install.sh (même version que scrcpy-server).
+scrcpy_path = "/opt/phone-farm/scrcpy-client/scrcpy"
+ffmpeg_path = "ffmpeg"
+ffprobe_path = "ffprobe"
+# Durée maximale d'une prise, en secondes
+max_seconds = 1800
+# Refuse de filmer s'il reste moins de place (Mo)
+min_free_mb = 500
+# Validité par défaut d'un lien de téléchargement (minutes). Les liens n'existent qu'avec le serveur
+# MCP HTTP et [mcp] public_url ; leur signature est dérivée du jeton MCP.
+link_minutes = 60
