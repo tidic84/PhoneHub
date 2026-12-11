@@ -34,8 +34,9 @@ session et supprimé ensuite.
 ## 2. Installation sur le Linux
 
 ```bash
-# Copiez le dossier phone-farm sur le Linux (clé USB, scp, git…), puis :
-cd phone-farm
+sudo apt install -y git
+git clone https://github.com/tidic84/PhoneHub.git
+cd PhoneHub
 sudo ./install.sh
 ```
 
