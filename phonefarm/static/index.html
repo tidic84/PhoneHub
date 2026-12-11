@@ -2,97 +2,286 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Phone Farm</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <script>
+    // Thème choisi avant l'affichage, pour éviter un flash clair/sombre.
+    try { const t = localStorage.getItem("pf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { }
+  </script>
+  <link rel="stylesheet" href="/static/style.css?v=2">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">📱 Phone Farm <span id="count" class="muted"></span></div>
-    <div class="group">
-      <label class="toggle" title="Chaque geste fait sur un téléphone est rejoué sur tous les téléphones cochés">
-        <input type="checkbox" id="sync"> Synchro des gestes
-      </label>
-      <button id="selectAll">Tout cocher</button>
-    </div>
-    <div class="group">
-      <input id="pkg" list="pkgList" placeholder="com.studio.monjeu" size="24">
-      <datalist id="pkgList"></datalist>
-      <button id="launch" title="Lancer l'appli sur les téléphones cochés (ou tous)">▶ Lancer</button>
-      <button id="stop" title="Forcer l'arrêt">■ Arrêter</button>
-      <button id="clear" title="Effacer les données de l'appli (pm clear)">🧹 Données</button>
-    </div>
-    <div class="group">
-      <label class="filebtn">📦 Installer un APK<input type="file" id="apk" accept=".apk" hidden></label>
-    </div>
-    <div class="group">
-      <input id="addr" placeholder="192.168.1.50:5555" size="16">
-      <button id="connect" title="adb connect (ADB Wi-Fi)">Connecter</button>
-    </div>
-    <form method="post" action="/logout"><button type="submit">Déconnexion</button></form>
-  </header>
+  <!-- Icônes (tracés simples dans l'esprit de lucide), servies avec la page : aucune ressource externe. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><path d="M12 20h.01"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M17 5L7 12l10 7z"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
+    <symbol id="i-recents" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+    <symbol id="i-vol-down" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M16 12h6"/></symbol>
+    <symbol id="i-vol-up" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M16 12h6M19 9v6"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="i-type" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+    <symbol id="i-logs" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></symbol>
+  </svg>
 
-  <div id="notice" class="notice" hidden></div>
-  <main id="grid" class="grid"></main>
-  <p id="empty" class="empty" hidden>Aucun téléphone détecté. Branchez un téléphone en USB avec le débogage USB activé,
-    puis acceptez l'autorisation sur son écran.</p>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-logo"><svg class="icon"><use href="#i-phone"/></svg></span>
+        <span class="brand-name">Phone Farm <small id="headerCount"></small></span>
+      </div>
+      <button class="btn btn-primary" id="openInstall" title="Installer un APK">
+        <svg class="icon"><use href="#i-upload"/></svg><span class="btn-label">Installer un APK</span>
+      </button>
+      <button class="btn btn-outline" id="openConnect" title="Ajouter un téléphone en ADB Wi-Fi">
+        <svg class="icon"><use href="#i-wifi"/></svg><span class="btn-label">Ajouter en Wi-Fi</span>
+      </button>
+      <button class="btn btn-ghost btn-icon" id="themeBtn" title="Thème clair ou sombre" aria-label="Thème clair ou sombre">
+        <svg class="icon"><use id="themeIcon" href="#i-moon"/></svg>
+      </button>
+      <form method="post" action="/logout" style="display:contents">
+        <button type="submit" class="btn btn-ghost btn-icon" title="Déconnexion" aria-label="Déconnexion">
+          <svg class="icon"><use href="#i-logout"/></svg>
+        </button>
+      </form>
+    </header>
 
-  <template id="tileTpl">
-    <section class="tile">
-      <div class="tile-head">
-        <label><input type="checkbox" class="sel"> <b class="model"></b></label>
-        <span class="meta muted"></span>
+    <div class="layout">
+      <!-- Tous les téléphones, en miniatures vivantes. Un clic donne la main sur ce téléphone. -->
+      <aside class="rail" aria-label="Téléphones">
+        <div class="rail-head">
+          <div class="rail-title">
+            <span>Téléphones</span>
+            <span class="badge" id="railCount">0</span>
+          </div>
+          <input class="input rail-filter" id="filter" type="search" placeholder="Filtrer…" autocomplete="off">
+        </div>
+        <div class="rail-list" id="rail">
+          <p class="rail-empty muted small" id="railEmpty">Aucun téléphone pour l'instant.</p>
+        </div>
+      </aside>
+
+      <!-- Le téléphone actif : c'est le seul qui reçoit la souris, le doigt et le clavier. -->
+      <section class="stage" aria-label="Téléphone actif">
+        <div class="stage-bar" id="stageBar" hidden>
+          <div class="stage-title">
+            <strong id="stageName">—</strong>
+            <span class="muted small" id="stageMeta"></span>
+          </div>
+          <div class="toolbar" role="toolbar" aria-label="Boutons du téléphone">
+            <button class="btn btn-ghost btn-icon btn-sm" data-btn="power" title="Marche/arrêt de l'écran"><svg class="icon"><use href="#i-power"/></svg></button>
+            <button class="btn btn-ghost btn-icon btn-sm" data-btn="volume_down" title="Volume −"><svg class="icon"><use href="#i-vol-down"/></svg></button>
+            <button class="btn btn-ghost btn-icon btn-sm" data-btn="volume_up" title="Volume +"><svg class="icon"><use href="#i-vol-up"/></svg></button>
+            <button class="btn btn-ghost btn-icon btn-sm" data-btn="rotate" title="Pivoter l'écran"><svg class="icon"><use href="#i-rotate"/></svg></button>
+            <span class="sep"></span>
+            <button class="btn btn-ghost btn-icon btn-sm" data-act="shot" title="Capture d'écran (PNG)"><svg class="icon"><use href="#i-camera"/></svg></button>
+            <button class="btn btn-ghost btn-icon btn-sm" data-act="rec" id="recBtn" title="Enregistrer une vidéo (WebM)"><svg class="icon"><use href="#i-rec"/></svg></button>
+            <button class="btn btn-ghost btn-icon btn-sm" data-act="text" title="Taper un texte"><svg class="icon"><use href="#i-type"/></svg></button>
+            <button class="btn btn-ghost btn-icon btn-sm" data-act="logs" title="Logs (logcat)"><svg class="icon"><use href="#i-logs"/></svg></button>
+            <button class="btn btn-ghost btn-icon btn-sm" data-act="shell" id="shellBtn" title="adb shell" hidden><svg class="icon"><use href="#i-terminal"/></svg></button>
+            <button class="btn btn-ghost btn-icon btn-sm" data-act="full" title="Plein écran"><svg class="icon"><use href="#i-full"/></svg></button>
+          </div>
+        </div>
+
+        <div class="stage-body" id="stageBody">
+          <div class="screen-wrap" id="screenWrap">
+            <div class="screen" id="screen" hidden>
+              <canvas id="stageCanvas" tabindex="0" aria-label="Écran du téléphone actif"></canvas>
+              <div class="screen-state" id="stageState" hidden></div>
+            </div>
+            <div class="empty-card" id="emptyCard">
+              <svg class="icon"><use href="#i-phone"/></svg>
+              <h2>Aucun téléphone détecté</h2>
+              <p class="muted">Branchez un téléphone en USB avec le débogage USB activé, puis acceptez l'autorisation qui s'affiche sur son écran. Il apparaîtra ici tout seul.</p>
+            </div>
+          </div>
+          <div class="sync-banner" id="syncBanner" hidden>
+            <svg class="icon"><use href="#i-sync"/></svg><span id="syncBannerText"></span>
+          </div>
+          <div class="navbar" id="navbar" hidden>
+            <button class="btn btn-ghost btn-icon" data-btn="back" title="Retour (clic droit sur l'écran)" aria-label="Retour"><svg class="icon"><use href="#i-back"/></svg></button>
+            <button class="btn btn-ghost btn-icon" data-btn="home" title="Accueil (clic molette)" aria-label="Accueil"><svg class="icon"><use href="#i-home"/></svg></button>
+            <button class="btn btn-ghost btn-icon" data-btn="recents" title="Applis récentes" aria-label="Applis récentes"><svg class="icon"><use href="#i-recents"/></svg></button>
+          </div>
+          <p class="stage-hint muted" id="stageHint" hidden>Cliquez sur l'écran pour le contrôler. Le clavier tape sur le téléphone tant que l'écran a le focus.</p>
+        </div>
+      </section>
+
+      <aside class="panel" id="panel" aria-label="Outils">
+        <div class="card" id="infoCard" hidden>
+          <div class="card-head"><h3>Ce téléphone</h3></div>
+          <div class="card-body">
+            <dl class="kv">
+              <dt>État</dt><dd id="infoState"></dd>
+              <dt>Android</dt><dd id="infoAndroid"></dd>
+              <dt>Écran</dt><dd id="infoScreen"></dd>
+              <dt>Connexion</dt><dd id="infoTransport"></dd>
+              <dt>Série</dt><dd class="mono small" id="infoSerial"></dd>
+            </dl>
+            <div class="row">
+              <button class="btn btn-outline btn-sm" id="wifiBtn"><svg class="icon"><use href="#i-wifi"/></svg>Passer en Wi-Fi</button>
+              <button class="btn btn-outline btn-sm" id="restartBtn" title="Relancer le flux vidéo"><svg class="icon"><use href="#i-refresh"/></svg>Relancer la vidéo</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Appli à tester</h3>
+            <p>Lancer, arrêter ou remettre à zéro une appli.</p>
+          </div>
+          <div class="card-body">
+            <input class="input mono" id="pkg" list="pkgList" placeholder="com.studio.monjeu" autocomplete="off" spellcheck="false">
+            <datalist id="pkgList"></datalist>
+            <div class="seg" role="radiogroup" aria-label="Téléphones visés">
+              <label><input type="radio" name="scope" value="focus" checked>Ce téléphone</label>
+              <label><input type="radio" name="scope" value="sel"><span>Cochés (<span id="selCount">0</span>)</span></label>
+              <label><input type="radio" name="scope" value="all">Tous</label>
+            </div>
+            <div class="row">
+              <button class="btn btn-primary btn-sm" id="launch"><svg class="icon"><use href="#i-play"/></svg>Lancer</button>
+              <button class="btn btn-outline btn-sm" id="stop"><svg class="icon"><use href="#i-stop"/></svg>Arrêter</button>
+              <button class="btn btn-destructive btn-sm" id="clear" title="Effacer les données de l'appli (pm clear)"><svg class="icon"><use href="#i-trash"/></svg>Données</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Plusieurs téléphones</h3>
+            <p>Cochez des téléphones dans la liste pour agir sur eux en même temps.</p>
+          </div>
+          <div class="card-body">
+            <label class="switch">
+              <input type="checkbox" id="sync">
+              <span></span>
+              <span class="switch-text">Reproduire mes gestes
+                <small>Ce que vous faites sur le téléphone actif est rejoué sur les téléphones cochés.</small>
+              </span>
+            </label>
+            <div class="row">
+              <button class="btn btn-outline btn-sm" id="selectAll">Tout cocher</button>
+              <button class="btn btn-ghost btn-sm" id="selectNone">Tout décocher</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <template id="thumbTpl">
+    <div class="thumb" role="button" tabindex="0">
+      <input type="checkbox" class="thumb-pick" title="Cocher pour agir sur plusieurs téléphones" aria-label="Cocher">
+      <span class="thumb-badge" hidden>REC</span>
+      <div class="thumb-screen">
+        <canvas></canvas>
+        <div class="thumb-state" hidden></div>
       </div>
-      <div class="screen">
-        <canvas tabindex="0"></canvas>
-        <div class="overlay">Connexion…</div>
-      </div>
-      <div class="tools">
-        <button data-btn="back" title="Retour (clic droit)">◁</button>
-        <button data-btn="home" title="Accueil (clic molette)">○</button>
-        <button data-btn="recents" title="Applis récentes">▢</button>
-        <button data-btn="power" title="Marche/arrêt écran">⏻</button>
-        <button data-btn="volume_down" title="Volume -">🔉</button>
-        <button data-btn="volume_up" title="Volume +">🔊</button>
-        <button data-btn="rotate" title="Tourner">⟳</button>
-        <button data-act="shot" title="Capture d'écran (PNG)">📷</button>
-        <button data-act="rec" title="Enregistrer la vidéo (WebM)">⏺</button>
-        <button data-act="logs" title="Logs (logcat)">📜</button>
-        <button data-act="text" title="Envoyer du texte">⌨</button>
-        <button data-act="shell" title="Commande adb shell" class="shell-btn">$</button>
-        <button data-act="wifi" title="Passer ce téléphone en ADB Wi-Fi">📶</button>
-        <button data-act="big" title="Agrandir">⛶</button>
-      </div>
-    </section>
+      <div class="thumb-name"><span class="dot"></span><span class="name"></span></div>
+    </div>
   </template>
 
-  <dialog id="logDlg" class="wide">
-    <div class="dlg-head">
-      <b id="logTitle">Logs</b>
-      <input id="logPkg" placeholder="paquet (vide = tout)" size="22">
-      <select id="logLevel">
-        <option value="V">Tout</option><option value="D">Debug+</option><option value="I">Info+</option>
-        <option value="W">Avertissements+</option><option value="E">Erreurs</option>
-      </select>
-      <button id="logReload">Appliquer</button>
-      <input id="logFilter" placeholder="filtrer le texte" size="16">
-      <button id="logClear" title="Vider le tampon du téléphone (logcat -c)">Vider</button>
-      <button id="logSave">Télécharger</button>
-      <button id="logClose">Fermer</button>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <dialog id="installDlg">
+    <div class="dlg-head"><h2>Installer un APK</h2>
+      <button class="btn btn-ghost btn-icon btn-sm" data-close aria-label="Fermer"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <p class="dlg-desc">L'appli est installée (ou mise à jour) avec toutes les permissions accordées.</p>
+    <div class="dlg-body">
+      <label class="drop" id="drop">
+        <svg class="icon"><use href="#i-upload"/></svg>
+        <strong id="apkName">Choisir un fichier .apk</strong>
+        <span class="muted small">ou le glisser ici</span>
+        <input type="file" id="apk" accept=".apk" hidden>
+      </label>
+      <div class="seg" role="radiogroup" aria-label="Téléphones visés">
+        <label><input type="radio" name="iscope" value="focus" checked>Ce téléphone</label>
+        <label><input type="radio" name="iscope" value="sel"><span>Cochés (<span id="iselCount">0</span>)</span></label>
+        <label><input type="radio" name="iscope" value="all">Tous</label>
+      </div>
     </div>
-    <pre id="logOut"></pre>
+    <div class="dlg-foot">
+      <button class="btn btn-outline" data-close>Annuler</button>
+      <button class="btn btn-primary" id="installGo" disabled>Installer</button>
+    </div>
+  </dialog>
+
+  <dialog id="connectDlg">
+    <div class="dlg-head"><h2>Ajouter un téléphone en Wi-Fi</h2>
+      <button class="btn btn-ghost btn-icon btn-sm" data-close aria-label="Fermer"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <p class="dlg-desc">Adresse du téléphone en ADB Wi-Fi (adb connect). Il doit être sur le même réseau que la machine.</p>
+    <div class="dlg-body">
+      <input class="input mono" id="addr" placeholder="192.168.1.50:5555" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-outline" data-close>Annuler</button>
+      <button class="btn btn-primary" id="connectGo">Connecter</button>
+    </div>
+  </dialog>
+
+  <dialog id="textDlg">
+    <div class="dlg-head"><h2 id="textTitle">Taper un texte</h2>
+      <button class="btn btn-ghost btn-icon btn-sm" data-close aria-label="Fermer"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <input class="input" id="textInput" placeholder="Texte envoyé au champ actif du téléphone" autocomplete="off">
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-outline" data-close>Annuler</button>
+      <button class="btn btn-primary" id="textGo">Envoyer</button>
+    </div>
+  </dialog>
+
+  <dialog id="logDlg" class="wide">
+    <div class="dlg-head"><h2 id="logTitle">Logs</h2>
+      <button class="btn btn-ghost btn-icon btn-sm" data-close aria-label="Fermer"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <div class="dlg-tools">
+        <input class="input mono" id="logPkg" placeholder="Paquet (vide = tout)" spellcheck="false">
+        <select class="input" id="logLevel" aria-label="Niveau minimum">
+          <option value="V">Verbose</option><option value="D">Debug</option><option value="I" selected>Info</option>
+          <option value="W">Warning</option><option value="E">Erreur</option>
+        </select>
+        <button class="btn btn-outline btn-sm" id="logReload" style="height:36px">Appliquer</button>
+        <input class="input" id="logFilter" type="search" placeholder="Rechercher dans les lignes">
+      </div>
+      <pre class="term" id="logOut"></pre>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-outline" id="logClear"><svg class="icon"><use href="#i-trash"/></svg>Vider</button>
+      <button class="btn btn-outline" id="logSave"><svg class="icon"><use href="#i-download"/></svg>Enregistrer</button>
+      <button class="btn btn-primary" data-close>Fermer</button>
+    </div>
   </dialog>
 
   <dialog id="shellDlg" class="wide">
-    <div class="dlg-head">
-      <b id="shellTitle">adb shell</b>
-      <input id="shellCmd" placeholder="dumpsys battery" size="50">
-      <button id="shellRun" class="primary">Exécuter</button>
-      <button id="shellClose">Fermer</button>
+    <div class="dlg-head"><h2 id="shellTitle">adb shell</h2>
+      <button class="btn btn-ghost btn-icon btn-sm" data-close aria-label="Fermer"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <pre class="term" id="shellOut"></pre>
+      <div class="dlg-tools">
+        <input class="input mono" id="shellCmd" placeholder="dumpsys battery" spellcheck="false" autocomplete="off">
+        <button class="btn btn-primary btn-sm" id="shellRun" style="height:36px">Exécuter</button>
+      </div>
     </div>
-    <pre id="shellOut"></pre>
   </dialog>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
 </body>
 </html>

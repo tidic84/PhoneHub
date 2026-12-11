@@ -4,16 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Phone Farm · Connexion</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <script>
+    try { const t = localStorage.getItem("pf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { }
+  </script>
+  <link rel="stylesheet" href="/static/style.css?v=2">
 </head>
-<body class="login">
-  <form method="post" action="/login" class="login-box">
-    <h1>📱 Phone Farm</h1>
-    <label for="password">Mot de passe</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
-    <button type="submit" class="primary">Se connecter</button>
-    <p id="err" class="error" hidden>Mot de passe incorrect.</p>
-  </form>
+<body class="login-page">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
+  </svg>
+  <div class="card login-card">
+    <div class="card-head">
+      <span class="brand-logo"><svg class="icon"><use href="#i-phone"/></svg></span>
+      <h1>Phone Farm</h1>
+      <p>Connectez-vous pour piloter les téléphones.</p>
+    </div>
+    <form method="post" action="/login">
+      <label class="label" for="password">Mot de passe</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+      <p id="err" class="error" hidden>Mot de passe incorrect.</p>
+      <button type="submit" class="btn btn-primary">Se connecter</button>
+    </form>
+  </div>
   <script>
     if (location.search.includes("erreur")) document.getElementById("err").hidden = false;
   </script>

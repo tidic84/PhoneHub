@@ -5,10 +5,11 @@ n'importe quel autre ordinateur, comme s'ils étaient branchés en câble. Pens�
 
 Ce que vous obtenez :
 
-- **Un panneau web** : tous les téléphones côte à côte, en vidéo fluide (≈30 images/s), contrôlables à la
-  souris, au clavier et au tactile. Installation d'APK sur un ou tous les téléphones, lancement/arrêt
+- **Un panneau web** : tous les téléphones en miniatures vidéo (≈30 images/s) ; celui sur lequel vous
+  cliquez s'affiche en grand et se contrôle à la souris, au clavier et au tactile. Installation d'APK sur un ou tous les téléphones, lancement/arrêt
   du jeu, logs (logcat) en direct, captures d'écran, enregistrement vidéo, ADB Wi-Fi, commande `adb shell`.
-  Mode **« Synchro des gestes »** : ce que vous faites sur un téléphone est rejoué sur tous ceux cochés.
+  Mode **« Reproduire mes gestes »** (optionnel) : ce que vous faites sur le téléphone actif est rejoué
+  sur les téléphones cochés.
 - **ADB « comme en câblé » depuis un autre PC** : `adb`, `scrcpy`, Android Studio ou Unity voient les
   téléphones du Linux comme des téléphones locaux (via un tunnel SSH).
 - **Un serveur MCP** : Claude (Claude Code sur un autre PC, ou Claude Duet via un connecteur
@@ -149,26 +150,40 @@ récent). Le navigateur prévient que le certificat est auto-signé : c'est norm
 avancés › Continuer »). Le HTTPS est nécessaire : le navigateur refuse de décoder la vidéo sur une page en
 `http://`, sauf sur `http://localhost`.
 
-Sur chaque vignette :
+La page montre **tous les téléphones en miniatures vivantes** (à gauche sur un ordinateur, en bandeau
+défilant en haut sur un téléphone) et **un téléphone actif en grand** au centre. Cliquez sur une miniature
+pour en faire le téléphone actif : c'est le seul qui reçoit la souris, le doigt et le clavier, les autres
+ne bougent pas. `Alt + ↑ / ↓` passe au téléphone précédent ou suivant ; au-delà de 6 téléphones, un champ
+**Filtrer** retrouve un modèle ou un numéro de série. La page s'adapte à l'ordinateur, à la tablette et au
+téléphone, en thème clair ou sombre (bouton soleil/lune).
+
+Sur le téléphone actif :
 
 | Action | Comment |
 | --- | --- |
 | Toucher / glisser | clic gauche / glisser avec la souris (ou le doigt sur une tablette, multi-touch compris) |
-| Retour | clic droit, ou ◁ |
-| Accueil | clic sur la molette, ou ○ |
+| Retour, accueil, applis récentes | la barre ◁ ○ □ sous l'écran ; clic droit = retour, clic molette = accueil |
 | Défilement | molette |
-| Clavier | cliquez d'abord sur l'écran du téléphone (cadre bleu) puis tapez ; Ctrl+V colle votre presse-papiers |
-| Texte long | ⌨ ouvre une zone de saisie |
-| Capture / vidéo | 📷 télécharge une capture PNG ; ⏺ enregistre la vidéo (WebM) jusqu'au second clic |
-| Logs | 📜 logcat en direct, filtrable par appli, niveau et texte, téléchargeable |
-| ADB Wi-Fi | 📶 passe le téléphone en ADB Wi-Fi ; vous pouvez ensuite le débrancher |
-| Agrandir | ⛶ |
+| Clavier | cliquez d'abord sur l'écran (cadre bleu) puis tapez ; Ctrl+V colle votre presse-papiers |
+| Marche/arrêt, volume, rotation | boutons en haut à droite de l'écran |
+| Texte long | bouton clavier : ouvre une zone de saisie |
+| Capture / vidéo | appareil photo : capture PNG ; rond : enregistre la vidéo (WebM) jusqu'au second clic |
+| Logs | bouton document : logcat en direct, filtrable par appli, niveau et texte, téléchargeable |
+| Plein écran | dernier bouton de la barre |
+| ADB Wi-Fi | « Passer en Wi-Fi » dans la carte **Ce téléphone** ; vous pouvez ensuite le débrancher |
 
-En haut : cochez des téléphones (ou aucun = tous), puis **Installer un APK**, **Lancer**, **Arrêter** ou
-**Effacer les données** de l'appli (nom du paquet, par exemple `com.studio.monjeu`, proposé automatiquement).
-**Synchro des gestes** rejoue chaque toucher, touche et bouton sur tous les téléphones cochés. Les positions
-sont proportionnelles à l'écran : sur des téléphones de formats différents, le geste tombe au même endroit
-relatif, ce qui marche bien pour les menus de jeu centrés mais peut décaler les éléments collés aux bords.
+Carte **Appli à tester** : nom du paquet (par exemple `com.studio.monjeu`, proposé automatiquement), puis
+**Lancer**, **Arrêter** ou **Données** (efface les données de l'appli), sur **Ce téléphone**, les téléphones
+**Cochés** ou **Tous**. **Installer un APK** (en haut) propose les mêmes choix ; on peut y glisser le fichier.
+
+Carte **Plusieurs téléphones** : cochez des téléphones dans la liste (case en haut à gauche de chaque
+miniature), puis activez **Reproduire mes gestes** si vous voulez que ce que vous faites sur le téléphone
+actif soit rejoué sur les téléphones cochés. C'est désactivé par défaut. Les positions sont proportionnelles
+à l'écran : sur des téléphones de formats différents, le geste tombe au même endroit relatif, ce qui marche
+bien pour les menus de jeu centrés mais peut décaler les éléments collés aux bords.
+
+La page ne charge rien depuis Internet (ni police, ni bibliothèque) : tout est dans `phonefarm/static/`,
+sans étape de compilation.
 
 Le clavier envoie les lettres, chiffres et espace comme de vraies touches Android (pratique pour les jeux qui
 lisent le clavier), en respectant la disposition AZERTY ; les autres caractères (accents, ponctuation) sont
@@ -427,7 +442,7 @@ phonefarm/
   web.py          serveur web (Starlette/uvicorn), API, WebSockets, connexion
   mcp_server.py   serveur MCP (stdio et Streamable HTTP avec jeton)
   oauth.py        connexion OAuth (connecteur Claude Duet / claude.ai), page de consentement
-  static/         page web (décodage vidéo WebCodecs dans le navigateur)
+  static/         page web sans build ni CDN (HTML/CSS/JS, décodage vidéo WebCodecs dans le navigateur)
 scripts/          setup-tailscale.sh : publication du serveur MCP via Tailscale (serve / funnel)
 docs/             exemple de politique d'accès Tailscale
 tests/            tests avec un faux adb et un faux téléphone qui envoie une vraie vidéo H.264
